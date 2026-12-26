@@ -691,11 +691,11 @@
       <!-- Start Overlay -->
       <div id="startOverlay" class="overlay">
         <div class="modal-card">
-          <span class="badge-chip">⚡ نسخه نهایی ۶۰ فریم • حرکت پیوسته + سکه و توربو</span>
+          <span class="badge-chip">⚡ فرار سریع + مخفی‌گاه (Hide &amp; Chase)</span>
           <h1 class="title-main" dir="ltr">AR MAZE RUN</h1>
-          <p class="subtitle">باب‌اسفنجی رو با حرکت سرت هدایت کن، سکه جمع کن و ببر!</p>
+          <p class="subtitle">سریع فرار کن، تو بوته‌ها قایم شو و به در EXIT برس!</p>
           <p class="desc">
-            حرکت کاملاً نرم و پیوسته روی راهروها با پیچِ خودکار، شمارش معکوس ۳-۲-۱ برای تنظیم صورت، قدرت توربو ⚡ برای فرار از گابلین و ضبط ویدیوی تمیز تیک‌تاکی!
+            گابلین سبز خیلی سریع دنبالت می‌کنه! با حرکت سریع سرت فرار کن، هر وقت نزدیک شد برو تو <strong>مخفی‌گاه‌های سبز 🌿</strong> قایم شو تا گمت کنه، بعد یهو بزن بیرون و به در قرمز <strong>EXIT</strong> برس!
           </p>
 
           <div class="opt-label">چیدمان فیلم‌برداری و کنترل:</div>
@@ -916,6 +916,8 @@
           [440, 587, 784, 1174].forEach((f, i) => setTimeout(() => playTone(f, 'sine', 0.12, 0.15), i * 45));
         },
         calibrate: () => playTone(560, 'sine', 0.1, 0.1, 860),
+        hide: () => playTone(320, 'sine', 0.12, 0.12, 180),
+        confused: () => { playTone(380, 'triangle', 0.08, 0.1, 520); },
         win: () => {
           [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.16, 0.16), i * 75));
         },
@@ -1068,9 +1070,9 @@
       };
 
       function getSensConfig() {
-        if (sensPreset === 'soft') return { yawTh: 0.115, downTh: 0.056, upTh: 0.036 };
-        if (sensPreset === 'high') return { yawTh: 0.068, downTh: 0.036, upTh: 0.022 };
-        return { yawTh: 0.090, downTh: 0.046, upTh: 0.028 };
+        if (sensPreset === 'soft') return { yawTh: 0.105, downTh: 0.052, upTh: 0.033 };
+        if (sensPreset === 'high') return { yawTh: 0.060, downTh: 0.032, upTh: 0.020 };
+        return { yawTh: 0.080, downTh: 0.042, upTh: 0.026 };
       }
 
       async function initFaceLandmarker() {
@@ -1148,8 +1150,8 @@
         if (!face.enabled || !cameraActive || !face.ready || !face.landmarker) return;
         if (video.readyState < 2 || video.videoWidth === 0) return;
 
-        // ~18 Hz inference (55ms) keeps main thread silky 60 FPS on mobile!
-        if (nowMs - face.lastDetectMs < 55) return;
+        // Fast ~24 Hz inference (42ms) for instant head-flick response at 60 FPS!
+        if (nowMs - face.lastDetectMs < 42) return;
         if (video.currentTime === face.lastVideoTime) return;
 
         face.lastDetectMs = nowMs;
@@ -1214,7 +1216,7 @@
         const combinedX = (rawYaw - face.baseYaw) * mirrorSign;
         const combinedY = rawPitch - face.basePitch;
 
-        const alpha = 0.45;
+        const alpha = 0.62;
         face.smoothYaw += (combinedX - face.smoothYaw) * alpha;
         face.smoothPitch += (combinedY - face.smoothPitch) * alpha;
 
@@ -1457,12 +1459,18 @@
       let inputDR = 0, inputDC = 0;
       let inputSource = 'none'; // 'face' | 'manual'
       let manualHoldTimer = 0;
+      let manualOverrideUntil = 0;
 
       function setManualInput(dr, dc, fromFace) {
+        const now = performance.now();
+        if (fromFace && now < manualOverrideUntil) return;
         inputDR = dr;
         inputDC = dc;
         inputSource = fromFace ? 'face' : 'manual';
-        if (!fromFace) manualHoldTimer = 0.55; // Swipe glides smoothly!
+        if (!fromFace) {
+          manualHoldTimer = 0.36;
+          manualOverrideUntil = now + 550;
+        }
       }
 
       const state = {
@@ -1482,17 +1490,23 @@
           vx: 0, vy: 0,
           dirR: 0, dirC: 1,
           moving: false,
+          hidden: false,
+          hideSpotIdx: -1,
+          hideTimer: 0,
+          hideCooldown: 0,
           turbo: 0,
-          baseSpeed: 185,
+          baseSpeed: 245,
           swoosh: []
         },
         goblin: {
           r: 2, c: COLS - 1,
           x: 0, y: 0,
           nextR: 2, nextC: COLS - 1,
-          speed: 82,
+          speed: 158,
+          confused: 0,
           active: false
         },
+        hideSpots: [],  // { r, c, cooldown }
         coins: [],      // { r, c, collected }
         powerup: null,  // { r, c, collected }
         popups: [],     // { x, y, text, color, life }
@@ -1522,19 +1536,25 @@
         state.player.dirR = 0;
         state.player.dirC = 1;
         state.player.moving = false;
+        state.player.hidden = false;
+        state.player.hideSpotIdx = -1;
+        state.player.hideTimer = 0;
+        state.player.hideCooldown = 0;
         state.player.turbo = 0;
-        state.player.baseSpeed = speedPreset === 'fast' ? 215 : 182;
+        state.player.baseSpeed = speedPreset === 'fast' ? 310 : 270;
         state.player.swoosh.length = 0;
 
         state.goblin.r = Math.min(ROWS - 4, 2 + (lvl % 2));
         state.goblin.c = COLS - 1;
         state.goblin.nextR = state.goblin.r;
         state.goblin.nextC = state.goblin.c;
+        state.goblin.confused = 0;
         state.goblin.active = false;
-        const baseG = speedPreset === 'fast' ? 105 : 78;
-        state.goblin.speed = Math.min(155, baseG + (lvl - 1) * 9);
+        const baseG = speedPreset === 'fast' ? 198 : 168;
+        state.goblin.speed = Math.min(235, baseG + (lvl - 1) * 12);
 
-        // Scatter 6 shiny collectible coins + 1 Turbo Bolt power-up!
+        // Scatter 3 Hiding Bushes + 5 shiny coins + 1 Turbo Bolt power-up!
+        state.hideSpots = [];
         state.coins = [];
         const used = new Set([
           (ROWS - 1) * COLS + 1,
@@ -1551,11 +1571,14 @@
           const j = Math.floor(Math.random() * (i + 1));
           [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
         }
-        for (let i = 0; i < Math.min(6, candidates.length); i++) {
+        for (let i = 0; i < Math.min(3, candidates.length); i++) {
+          state.hideSpots.push({ r: candidates[i].r, c: candidates[i].c, cooldown: 0 });
+        }
+        for (let i = 3; i < Math.min(8, candidates.length); i++) {
           state.coins.push({ r: candidates[i].r, c: candidates[i].c, collected: false });
         }
-        state.powerup = candidates.length > 6
-          ? { r: candidates[6].r, c: candidates[6].c, collected: false }
+        state.powerup = candidates.length > 8
+          ? { r: candidates[8].r, c: candidates[8].c, collected: false }
           : null;
 
         syncPositionsToGrid();
@@ -1581,9 +1604,9 @@
         endOverlay.classList.add('hidden');
         setupLevel(state.level);
 
-        // Quick 2.2s "3-2-1 GO!" countdown so face calibrates cleanly & video starts with hype!
+        // Punchy 1.2s "3-2-1" viral hook countdown so action starts immediately!
         state.status = 'countdown';
-        state.countdown = 2.1;
+        state.countdown = 1.2;
         state.lastCountNum = 4;
         if (face.enabled && cameraActive) {
           calibrateFaceNow(false);
@@ -1615,6 +1638,10 @@
       function updatePlayerContinuous(dt) {
         const p = state.player;
         if (p.turbo > 0) p.turbo = Math.max(0, p.turbo - dt);
+        if (p.hideCooldown > 0) p.hideCooldown = Math.max(0, p.hideCooldown - dt);
+        for (const hs of state.hideSpots) {
+          if (hs.cooldown > 0) hs.cooldown = Math.max(0, hs.cooldown - dt);
+        }
 
         if (inputSource === 'manual' && manualHoldTimer > 0) {
           manualHoldTimer -= dt;
@@ -1646,7 +1673,7 @@
 
           if (dc !== 0) {
             // Horizontal steering: align gently toward row center (auto corner-rounding!)
-            const nearCenterY = Math.abs(dyCenter) <= ch * 0.42;
+            const nearCenterY = Math.abs(dyCenter) <= ch * 0.46;
             const aheadOpen = canMove(row, col, 0, dc);
             const pastCenter = (dc > 0 && p.x >= cc.x) || (dc < 0 && p.x <= cc.x);
 
@@ -1670,7 +1697,7 @@
             }
           } else if (dr !== 0) {
             // Vertical steering: align gently toward column center (auto corner-rounding!)
-            const nearCenterX = Math.abs(dxCenter) <= cw * 0.42;
+            const nearCenterX = Math.abs(dxCenter) <= cw * 0.46;
             const aheadOpen = canMove(row, col, dr, 0);
             const pastCenter = (dr > 0 && p.y >= cc.y) || (dr < 0 && p.y <= cc.y);
 
@@ -1696,6 +1723,49 @@
         if (p.moving) {
           p.swoosh.push({ x: p.x, y: p.y, life: p.turbo > 0 ? 0.34 : 0.22, turbo: p.turbo > 0 });
           if (p.swoosh.length > 14) p.swoosh.shift();
+        }
+
+        // Hiding Spot Check: duck into a green bush to hide from the fast Goblin!
+        const hideR = Math.min(cw, ch) * 0.42;
+        let inSpot = -1;
+        for (let i = 0; i < state.hideSpots.length; i++) {
+          const hs = state.hideSpots[i];
+          if (hs.cooldown > 0) continue;
+          const hp = cellCenter(hs.r, hs.c);
+          if (Math.hypot(p.x - hp.x, p.y - hp.y) < hideR) {
+            inSpot = i;
+            break;
+          }
+        }
+
+        if (inSpot !== -1 && !p.moving && p.hideCooldown <= 0) {
+          if (!p.hidden) {
+            p.hidden = true;
+            p.hideSpotIdx = inSpot;
+            p.hideTimer = 2.4;
+            sfx.hide();
+            addPopup(p.x, p.y - 16, 'قایم شد! 🤫', '#4ade80');
+            if (state.goblin.confused <= 0) {
+              state.goblin.confused = 1.6;
+              sfx.confused();
+            }
+          } else {
+            p.hideTimer -= dt;
+            if (p.hideTimer <= 0) {
+              p.hidden = false;
+              state.hideSpots[inSpot].cooldown = 4.0;
+              p.hideCooldown = 0.8;
+              addPopup(p.x, p.y - 16, 'بدو! 💨', '#fde047');
+            }
+          }
+        } else if (p.hidden) {
+          // Player dashed out of hiding!
+          p.hidden = false;
+          if (p.hideSpotIdx >= 0 && state.hideSpots[p.hideSpotIdx]) {
+            state.hideSpots[p.hideSpotIdx].cooldown = 2.5;
+          }
+          p.hideSpotIdx = -1;
+          p.hideCooldown = 0.5;
         }
 
         // Collect Coins
@@ -1777,7 +1847,7 @@
         // Countdown phase (3 - 2 - 1 - GO!)
         if (state.status === 'countdown') {
           state.countdown -= dt;
-          const num = Math.ceil(state.countdown / 0.7);
+          const num = Math.ceil(state.countdown / 0.4);
           if (num !== state.lastCountNum && num >= 1) {
             state.lastCountNum = num;
             sfx.tick(false);
@@ -1806,10 +1876,12 @@
         updatePlayerContinuous(dt);
         if (state.status !== 'playing') return;
 
-        // Green Goblin Chaser (slowed & scared during Turbo!)
+        // Fast Green Goblin Chaser (loses track & wanders with "?" while SpongeBob is HIDDEN!)
         const g = state.goblin;
         const p = state.player;
-        const gSpeed = p.turbo > 0 ? g.speed * 0.35 : g.speed;
+        if (g.confused > 0) g.confused = Math.max(0, g.confused - dt);
+
+        const gSpeed = p.turbo > 0 ? g.speed * 0.35 : (p.hidden ? g.speed * 0.72 : g.speed);
         const tgt = cellCenter(g.nextR, g.nextC);
         const dx = tgt.x - g.x;
         const dy = tgt.y - g.y;
@@ -1821,18 +1893,28 @@
           g.y = tgt.y;
           g.r = g.nextR;
           g.c = g.nextC;
-          const next = getNextChaseCell(g.r, g.c, p.r, p.c);
-          if (next) { g.nextR = next[0]; g.nextC = next[1]; }
+          if (p.hidden) {
+            // Pick a random open neighbor away from player (Goblin lost you!)
+            const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]].filter(([dr, dc]) => canMove(g.r, g.c, dr, dc));
+            if (dirs.length > 0) {
+              const pick = dirs[Math.floor(Math.random() * dirs.length)];
+              g.nextR = g.r + pick[0];
+              g.nextC = g.c + pick[1];
+            }
+          } else {
+            const next = getNextChaseCell(g.r, g.c, p.r, p.c);
+            if (next) { g.nextR = next[0]; g.nextC = next[1]; }
+          }
         } else {
           g.x += (dx / dist) * step;
           g.y += (dy / dist) * step;
         }
 
         const playerDist = Math.hypot(p.x - g.x, p.y - g.y);
-        const dangerRange = Math.min(mazeBox.cellW, mazeBox.cellH) * 2.4;
-        state.dangerLevel = p.turbo > 0 ? 0 : Math.max(0, 1 - playerDist / dangerRange);
+        const dangerRange = Math.min(mazeBox.cellW, mazeBox.cellH) * 2.6;
+        state.dangerLevel = (p.turbo > 0 || p.hidden) ? 0 : Math.max(0, 1 - playerDist / dangerRange);
 
-        if (p.turbo <= 0 && playerDist < Math.min(mazeBox.cellW, mazeBox.cellH) * 0.44) {
+        if (p.turbo <= 0 && !p.hidden && playerDist < Math.min(mazeBox.cellW, mazeBox.cellH) * 0.44) {
           state.status = 'fail';
           state.shake = 15;
           sfx.fail();
@@ -2079,6 +2161,61 @@
         ctx.restore();
       }
 
+      function drawHideSpots(t) {
+        const s = Math.max(0.66, Math.min(1.0, Math.min(mazeBox.cellW, mazeBox.cellH) / 48));
+        for (let i = 0; i < state.hideSpots.length; i++) {
+          const hs = state.hideSpots[i];
+          const pt = cellCenter(hs.r, hs.c);
+          const isUsed = state.player.hidden && state.player.hideSpotIdx === i;
+          const rustle = isUsed ? Math.sin(t * 24) * 1.8 : 0;
+
+          ctx.save();
+          ctx.translate(pt.x + rustle, pt.y + 4);
+          ctx.scale(s, s);
+          ctx.globalAlpha = hs.cooldown > 0 ? 0.42 : 0.96;
+
+          // Lush cartoon green hiding bush
+          ctx.fillStyle = '#15803d';
+          ctx.strokeStyle = '#111';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(-9, 3, 10, 0, Math.PI * 2);
+          ctx.arc(9, 3, 10, 0, Math.PI * 2);
+          ctx.arc(0, -3, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(-5, -1, 7, 0, Math.PI * 2);
+          ctx.arc(6, 1, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (isUsed) {
+            // Nervous peeking SpongeBob eyes + drain timer bar!
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(-4.5, -2, 3.6, 0, Math.PI * 2);
+            ctx.arc(4.5, -2, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#0ea5e9';
+            ctx.beginPath();
+            ctx.arc(-4.5, -2, 1.6, 0, Math.PI * 2);
+            ctx.arc(4.5, -2, 1.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            const pct = Math.max(0, state.player.hideTimer / 2.4);
+            ctx.fillStyle = 'rgba(0,0,0,0.65)';
+            ctx.fillRect(-14, -22, 28, 5);
+            ctx.fillStyle = '#4ade80';
+            ctx.fillRect(-13, -21, 26 * pct, 3);
+          }
+
+          ctx.restore();
+        }
+      }
+
       function drawCollectibles(t) {
         const s = Math.max(0.65, Math.min(1.0, Math.min(mazeBox.cellW, mazeBox.cellH) / 48));
         for (const coin of state.coins) {
@@ -2131,6 +2268,7 @@
 
       function drawSpongeCharacter(t) {
         const p = state.player;
+        if (p.hidden) return; // Peeking eyes are drawn inside the bush!
         const runPhase = p.moving ? Math.sin(t * (p.turbo > 0 ? 34 : 24)) : Math.sin(t * 5) * 0.2;
         const bob = Math.abs(runPhase) * 3;
         const x = p.x;
@@ -2293,7 +2431,7 @@
       function drawGoblin(t) {
         const g = state.goblin;
         const scared = state.player.turbo > 0;
-        const run = Math.sin(t * (scared ? 10 : 22));
+        const run = Math.sin(t * (scared ? 10 : 28));
         const x = g.x;
         const y = g.y - Math.abs(run) * 2.5;
         const gScale = Math.max(0.62, Math.min(1.0, Math.min(mazeBox.cellW, mazeBox.cellH) / 48));
@@ -2350,6 +2488,17 @@
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(-7, 2, 14, 5);
         ctx.strokeRect(-7, 2, 14, 5);
+
+        // Big yellow "?" bubble over Goblin's head when SpongeBob hides!
+        if (state.player.hidden || g.confused > 0) {
+          ctx.font = '900 18px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = '#111';
+          ctx.strokeText('?', 0, -18);
+          ctx.fillStyle = '#fde047';
+          ctx.fillText('?', 0, -18);
+        }
 
         ctx.restore();
       }
@@ -2423,6 +2572,7 @@
         }
         drawExitDoor(t);
         drawCollectibles(t);
+        drawHideSpots(t);
 
         const gRow = Math.max(0, Math.min(ROWS - 1, Math.floor((state.goblin.y - mazeBox.y) / mazeBox.cellH)));
         const pRow = Math.max(0, Math.min(ROWS - 1, Math.floor((state.player.y - mazeBox.y) / mazeBox.cellH)));
@@ -2438,7 +2588,7 @@
 
         // Countdown overlay ("3", "2", "1")
         if (state.status === 'countdown') {
-          const num = Math.max(1, Math.ceil(state.countdown / 0.7));
+          const num = Math.max(1, Math.ceil(state.countdown / 0.4));
           ctx.save();
           ctx.font = '900 72px system-ui, sans-serif';
           ctx.textAlign = 'center';
@@ -2513,7 +2663,7 @@
         if (!swiping || state.status !== 'playing') return;
         const dx = e.clientX - touchStartX;
         const dy = e.clientY - touchStartY;
-        if (Math.hypot(dx, dy) >= 20) {
+        if (Math.hypot(dx, dy) >= 9) {
           touchStartX = e.clientX;
           touchStartY = e.clientY;
           if (Math.abs(dx) > Math.abs(dy)) setManualInput(0, dx > 0 ? 1 : -1, false);
@@ -2521,7 +2671,13 @@
         }
       }, { passive: true });
 
-      canvas.addEventListener('pointerup', () => { swiping = false; }, { passive: true });
+      canvas.addEventListener('pointerup', () => {
+        swiping = false;
+        // Stop immediately on finger release so player can duck into hiding bushes with zero lag!
+        if (inputSource === 'manual' && !keysHeld) {
+          manualHoldTimer = 0.08;
+        }
+      }, { passive: true });
 
       let keysHeld = false;
       window.addEventListener('keydown', (e) => {
