@@ -1,0 +1,2302 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Laser Heist Pro 3D — کنترل با چرخش سر روی دوربین سلفی</title>
+  <style>
+    :root {
+      --bg-dark: #070a12;
+      --panel-bg: rgba(11, 15, 25, 0.82);
+      --panel-border: rgba(255, 255, 255, 0.16);
+      --accent: #ff2e55;
+      --accent-2: #f59e0b;
+      --cyan: #38bdf8;
+      --emerald: #34d399;
+      --text: #ffffff;
+      --muted: rgba(255, 255, 255, 0.68);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+    }
+
+    .app-shell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 25%, #161e30 0%, #06080e 82%);
+    }
+
+    .phone-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 450px;
+      max-height: 880px;
+      background: #000;
+      overflow: hidden;
+      touch-action: none;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
+    }
+
+    @media (min-width: 500px) and (min-height: 680px) {
+      .app-shell { padding: 12px; }
+      .phone-stage {
+        border-radius: 28px;
+        border: 3px solid rgba(255, 255, 255, 0.15);
+        aspect-ratio: 9 / 16;
+        height: min(94vh, 850px);
+        width: auto;
+      }
+    }
+
+    #gameCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #cameraVideo {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .hidden { display: none !important; }
+
+    .pill {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 9999px;
+      padding: 6px 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .top-hud {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .sep { color: rgba(255, 255, 255, 0.28); }
+    .txt-cyan { color: var(--cyan); }
+    .txt-amber { color: #fbbf24; }
+    .txt-emerald { color: var(--emerald); }
+    .txt-rose { color: #fb7185; }
+    .txt-muted { color: var(--muted); }
+
+    .rec-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: #fb7185;
+    }
+
+    .rec-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff2e55;
+      animation: blink 1s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.2; }
+    }
+
+    .swipe-hint {
+      position: absolute;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 10;
+      pointer-events: none;
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      letter-spacing: 0.08em;
+      font-size: 11px;
+      font-weight: 900;
+      color: #fcd34d;
+      opacity: 0.85;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.9);
+    }
+
+    .side-toolbar {
+      position: absolute;
+      right: 10px;
+      top: 56px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .side-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .side-btn {
+      width: 39px;
+      height: 39px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: var(--panel-bg);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .side-btn:hover { background: rgba(30, 41, 59, 0.92); }
+    .side-btn:active { transform: scale(0.9); }
+    .side-btn.active {
+      background: rgba(16, 185, 129, 0.35);
+      border-color: #34d399;
+      color: #6ee7b7;
+    }
+    .side-btn.face-on {
+      background: rgba(56, 189, 248, 0.32);
+      border-color: #38bdf8;
+      color: #bae6fd;
+    }
+
+    .side-label {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    }
+
+    .toast {
+      position: absolute;
+      top: 54px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 16px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      max-width: calc(100% - 24px);
+      white-space: normal;
+      text-align: center;
+      line-height: 1.45;
+      pointer-events: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      background: rgba(5, 8, 15, 0.72);
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 344px;
+      background: rgba(13, 18, 31, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 24px;
+      padding: 16px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .badge-chip {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+      font-size: 10.5px;
+      font-weight: 800;
+      margin-bottom: 5px;
+    }
+
+    .arcade-title {
+      margin: 0 0 2px 0;
+      font-size: 27px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      text-shadow: 0 3px 0 #111827, 0 0 18px rgba(255, 46, 85, 0.5);
+    }
+
+    .subtitle {
+      margin: 0 0 7px 0;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+
+    .desc {
+      margin: 0 0 10px 0;
+      font-size: 11px;
+      line-height: 1.58;
+      color: rgba(255, 255, 255, 0.84);
+    }
+
+    .option-row {
+      margin-bottom: 7px;
+    }
+
+    .opt-group {
+      display: flex;
+      gap: 5px;
+      width: 100%;
+    }
+
+    .opt-btn {
+      flex: 1;
+      padding: 6px 5px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.8);
+      font-size: 10.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .opt-btn.selected {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+
+    .skin-btn {
+      flex: 1;
+      padding: 6px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .skin-btn.selected {
+      background: rgba(251, 191, 36, 0.22);
+      border-color: #fbbf24;
+    }
+
+    .skin-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      border: 1.5px solid #000;
+      display: inline-block;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 15px;
+      background: linear-gradient(90deg, #ff2e55, #f59e0b);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(255, 46, 85, 0.35);
+      transition: transform 0.12s ease;
+      margin-bottom: 7px;
+    }
+
+    .btn-primary:active { transform: scale(0.96); }
+
+    .btn-secondary {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.09);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.15); }
+    .btn-secondary:active { transform: scale(0.96); }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 12px 0 14px 0;
+    }
+
+    .stat-box {
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    .stat-lbl { font-size: 11px; color: var(--muted); }
+    .stat-val { font-size: 20px; font-weight: 900; margin-top: 2px; }
+
+    .bottom-bar {
+      position: absolute;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .status-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 15px;
+      padding: 7px 10px;
+      max-width: 136px;
+      pointer-events: auto;
+    }
+
+    .status-title { font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+    .status-sub { font-size: 9.5px; color: var(--cyan); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .rec-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .rec-outer {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.94);
+      padding: 5px;
+      background: rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    .rec-outer:active { transform: scale(0.92); }
+
+    .rec-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: #ff2e55;
+      transition: all 0.18s ease;
+    }
+
+    .rec-outer.recording {
+      border-color: #ff2e55;
+      box-shadow: 0 0 20px rgba(255, 46, 85, 0.7);
+    }
+
+    .rec-outer.recording .rec-inner {
+      width: 21px;
+      height: 21px;
+      border-radius: 6px;
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 34px);
+      gap: 4px;
+      pointer-events: auto;
+    }
+
+    .dpad-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: var(--panel-bg);
+      color: #fff;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .dpad-btn:active {
+      background: rgba(56, 189, 248, 0.45);
+      transform: scale(0.9);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="phoneStage" class="phone-stage">
+      <video id="cameraVideo" autoplay playsinline webkit-playsinline muted></video>
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- Top HUD -->
+      <div class="top-hud">
+        <div class="pill">
+          <span id="recBadge" class="rec-indicator hidden">
+            <span class="rec-dot"></span>
+            <span dir="ltr">REC</span>
+          </span>
+          <span class="txt-cyan">مرحله <span id="hudLevel">1</span></span>
+          <span class="sep">|</span>
+          <span class="txt-amber">💎 <span id="hudDiamonds">0/3</span></span>
+        </div>
+
+        <div class="pill" dir="ltr">
+          <span class="txt-muted">⏱ <span id="hudTimer">00:00</span></span>
+          <span class="sep">|</span>
+          <span class="txt-emerald">★ <span id="hudScore">0</span></span>
+        </div>
+      </div>
+
+      <!-- Vertical Control Hint -->
+      <div id="modeHint" class="swipe-hint">← TURN HEAD (3D) →</div>
+
+      <!-- Right Controls -->
+      <div class="side-toolbar">
+        <div class="side-item">
+          <button id="btnFaceCtrl" class="side-btn face-on" title="کنترل با چرخش سر (3D)" aria-label="حرکت صورت">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <circle cx="9" cy="10" r="1" fill="currentColor"></circle>
+              <circle cx="15" cy="10" r="1" fill="currentColor"></circle>
+              <path d="M8.5 15a4.5 4.5 0 0 0 7 0"></path>
+            </svg>
+          </button>
+          <span id="lblFaceCtrl" class="side-label">چرخش سر</span>
+        </div>
+
+        <div class="side-item">
+          <button id="btnCalibrate" class="side-btn" title="تنظیم مرکز صورت (Calibrate)" aria-label="تنظیم مرکز">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+              <circle cx="12" cy="12" r="7"></circle>
+              <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+              <line x1="12" y1="2" x2="12" y2="5"></line>
+              <line x1="12" y1="19" x2="12" y2="22"></line>
+              <line x1="2" y1="12" x2="5" y2="12"></line>
+              <line x1="19" y1="12" x2="22" y2="12"></line>
+            </svg>
+          </button>
+          <span class="side-label">مرکز سر</span>
+        </div>
+
+        <div class="side-item">
+          <button id="btnCamera" class="side-btn" title="دوربین زنده (روشن/خاموش)" aria-label="دوربین زنده">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+          </button>
+          <span id="lblCamera" class="side-label">دوربین</span>
+        </div>
+
+        <div class="side-item">
+          <button id="btnFlip" class="side-btn" title="تغییر دوربین سلفی/عقب" aria-label="عقب و جلو">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 2l4 4-4 4"></path>
+              <path d="M3 11v-1a4 4 0 0 1 4-4h14"></path>
+              <path d="M7 22l-4-4 4-4"></path>
+              <path d="M21 13v1a4 4 0 0 1-4 4H3"></path>
+            </svg>
+          </button>
+          <span class="side-label">سلفی/عقب</span>
+        </div>
+
+        <div class="side-item">
+          <button id="btnGreen" class="side-btn" title="پرده سبز برای CapCut" aria-label="پرده سبز">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+              <path d="M9 12l2 2 4-4"></path>
+            </svg>
+          </button>
+          <span id="lblGreen" class="side-label">پرده سبز</span>
+        </div>
+
+        <div class="side-item">
+          <button id="btnPause" class="side-btn" title="توقف / ادامه" aria-label="توقف">
+            <svg id="iconPause" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+              <line x1="9" y1="5" x2="9" y2="19"></line>
+              <line x1="15" y1="5" x2="15" y2="19"></line>
+            </svg>
+            <svg id="iconPlay" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="7 5 19 12 7 19 7 5"></polygon>
+            </svg>
+          </button>
+          <span id="lblPause" class="side-label">توقف</span>
+        </div>
+
+        <div class="side-item">
+          <button id="btnSound" class="side-btn active" title="صدا" aria-label="صدا">
+            <svg id="iconSoundOn" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="iconSoundOff" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+          <span class="side-label">صدا</span>
+        </div>
+      </div>
+
+      <!-- Toast -->
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- Start Overlay -->
+      <div id="startOverlay" class="overlay">
+        <div class="modal-card">
+          <span class="badge-chip">🎯 ردیابی سه‌بعدی چهره (MediaPipe 3D)</span>
+          <h1 class="arcade-title" dir="ltr">LASER HEIST</h1>
+          <p class="subtitle">حتی از فاصله نزدیک سلفی، با چرخش سر بازی کن!</p>
+          <p class="desc">
+            نیازی نیست گوشی رو دور نگه داری! گوشی رو معمولی جلو صورتت بگیر و فقط سرت رو کمی به چپ، راست، بالا یا پایین بچرخون تا نینجا دقیق حرکت کنه.
+          </p>
+
+          <!-- Control Mode -->
+          <div class="option-row">
+            <div class="opt-group" id="ctrlGroup">
+              <button class="opt-btn selected" data-ctrl="face">🙂 چرخش سر (3D)</button>
+              <button class="opt-btn" data-ctrl="swipe">👆 کشیدن انگشت</button>
+            </div>
+          </div>
+
+          <!-- Face Sensitivity -->
+          <div class="option-row">
+            <div class="opt-group" id="sensGroup">
+              <button class="opt-btn" data-sens="low">حساسیت نرم</button>
+              <button class="opt-btn selected" data-sens="med">حساسیت متوسط</button>
+              <button class="opt-btn" data-sens="high">حساسیت بالا ⚡</button>
+            </div>
+          </div>
+
+          <!-- Difficulty -->
+          <div class="option-row">
+            <div class="opt-group" id="diffGroup">
+              <button class="opt-btn selected" data-diff="normal">سرعت عادی</button>
+              <button class="opt-btn" data-diff="fast">سریع 🔥</button>
+              <button class="opt-btn" data-diff="turbo">توربو ⚡</button>
+            </div>
+          </div>
+
+          <!-- Ninja Skin -->
+          <div class="option-row">
+            <div class="opt-group" id="skinGroup">
+              <button class="skin-btn selected" data-skin="classic">
+                <span class="skin-dot" style="background:#facc15"></span> زرد
+              </button>
+              <button class="skin-btn" data-skin="cyber">
+                <span class="skin-dot" style="background:#22d3ee"></span> نئونی
+              </button>
+              <button class="skin-btn" data-skin="shadow">
+                <span class="skin-dot" style="background:#334155"></span> سایه
+              </button>
+            </div>
+          </div>
+
+          <button id="btnStartCam" class="btn-primary">📷 شروع لایو با دوربین + حرکت صورت</button>
+          <button id="btnStartPlain" class="btn-secondary">شروع ساده (بدون دوربین / تست سریع)</button>
+          <p style="font-size:11px; color:var(--muted); margin:8px 0 0 0;">
+            بهترین رکورد: <span id="bestScoreStart" class="txt-amber" style="font-weight:900;">0</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pauseOverlay" class="overlay hidden">
+        <div class="modal-card" style="max-width:290px;">
+          <h2 class="arcade-title" style="font-size:26px;" dir="ltr">PAUSED</h2>
+          <p class="desc" style="margin-bottom:14px;">بازی متوقف شد</p>
+          <button id="btnResume" class="btn-primary">▶ ادامه بازی</button>
+          <button id="btnRestartFromPause" class="btn-secondary">🔄 شروع مجدد از مرحله ۱</button>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="endOverlay" class="overlay hidden">
+        <div class="modal-card" style="max-width:305px;">
+          <div id="endBadge" class="arcade-title txt-rose" style="font-size:34px;" dir="ltr">BUSTED!</div>
+          <p id="endSubtitle" style="font-size:13px; font-weight:700; margin:4px 0 8px 0;">لیزر تو رو زد!</p>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-lbl">امتیاز</div>
+              <div id="endScore" class="stat-val txt-emerald">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-lbl">بهترین رکورد</div>
+              <div id="endBest" class="stat-val txt-amber">0</div>
+            </div>
+          </div>
+          <button id="btnReplay" class="btn-primary">🔄 بازی مجدد (Tap to Replay)</button>
+          <button id="btnMenu" class="btn-secondary">تنظیمات و منوی اصلی</button>
+        </div>
+      </div>
+
+      <!-- Bottom Bar -->
+      <div class="bottom-bar">
+        <div class="status-card">
+          <div class="status-title">🎯 Laser Heist 3D</div>
+          <div id="bgModeLabel" class="status-sub">حالت: آماده</div>
+        </div>
+
+        <div class="rec-wrap">
+          <button id="btnRecord" class="rec-outer" title="ضبط ویدیو با صدا (REC)" aria-label="ضبط ویدیو">
+            <div class="rec-inner"></div>
+          </button>
+          <span id="lblRecord" class="side-label" style="margin-top:4px;">ضبط ویدیو</span>
+        </div>
+
+        <div class="dpad" dir="ltr">
+          <div></div>
+          <button id="padUp" class="dpad-btn" aria-label="بالا">▲</button>
+          <div></div>
+          <button id="padLeft" class="dpad-btn" aria-label="چپ">◀</button>
+          <button id="padDown" class="dpad-btn" aria-label="پایین">▼</button>
+          <button id="padRight" class="dpad-btn" aria-label="راست">▶</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const stage = document.getElementById('phoneStage');
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const video = document.getElementById('cameraVideo');
+
+      // Lightweight fallback canvas (used only if MediaPipe is loading or offline)
+      const TW = 64, TH = 48;
+      const trackCanvas = document.createElement('canvas');
+      trackCanvas.width = TW;
+      trackCanvas.height = TH;
+      const trackCtx = trackCanvas.getContext('2d', { willReadFrequently: true });
+
+      // HUD & UI
+      const hudLevel = document.getElementById('hudLevel');
+      const hudDiamonds = document.getElementById('hudDiamonds');
+      const hudTimer = document.getElementById('hudTimer');
+      const hudScore = document.getElementById('hudScore');
+      const recBadge = document.getElementById('recBadge');
+      const bgModeLabel = document.getElementById('bgModeLabel');
+      const modeHint = document.getElementById('modeHint');
+      const lblFaceCtrl = document.getElementById('lblFaceCtrl');
+      const lblCamera = document.getElementById('lblCamera');
+      const lblGreen = document.getElementById('lblGreen');
+      const lblPause = document.getElementById('lblPause');
+      const lblRecord = document.getElementById('lblRecord');
+      const toastEl = document.getElementById('toast');
+
+      const startOverlay = document.getElementById('startOverlay');
+      const pauseOverlay = document.getElementById('pauseOverlay');
+      const endOverlay = document.getElementById('endOverlay');
+      const endBadge = document.getElementById('endBadge');
+      const endSubtitle = document.getElementById('endSubtitle');
+      const endScore = document.getElementById('endScore');
+      const endBest = document.getElementById('endBest');
+      const bestScoreStart = document.getElementById('bestScoreStart');
+
+      const btnStartCam = document.getElementById('btnStartCam');
+      const btnStartPlain = document.getElementById('btnStartPlain');
+      const btnReplay = document.getElementById('btnReplay');
+      const btnMenu = document.getElementById('btnMenu');
+      const btnResume = document.getElementById('btnResume');
+      const btnRestartFromPause = document.getElementById('btnRestartFromPause');
+      const btnFaceCtrl = document.getElementById('btnFaceCtrl');
+      const btnCalibrate = document.getElementById('btnCalibrate');
+      const btnCamera = document.getElementById('btnCamera');
+      const btnFlip = document.getElementById('btnFlip');
+      const btnGreen = document.getElementById('btnGreen');
+      const btnPause = document.getElementById('btnPause');
+      const btnSound = document.getElementById('btnSound');
+      const btnRecord = document.getElementById('btnRecord');
+
+      const iconPause = document.getElementById('iconPause');
+      const iconPlay = document.getElementById('iconPlay');
+      const iconSoundOn = document.getElementById('iconSoundOn');
+      const iconSoundOff = document.getElementById('iconSoundOff');
+
+      const SKINS = {
+        classic: { body: '#facc15', band: '#ef4444', trail: 'rgba(250, 204, 21, ' },
+        cyber:   { body: '#22d3ee', band: '#e879f9', trail: 'rgba(34, 211, 238, ' },
+        shadow:  { body: '#334155', band: '#fbbf24', trail: 'rgba(148, 163, 184, ' }
+      };
+      const DIFFS = {
+        normal: { speedMult: 1.0, spawnMult: 1.0, warnTime: 0.96, scoreMult: 1 },
+        fast:   { speedMult: 1.25, spawnMult: 0.82, warnTime: 0.78, scoreMult: 1.5 },
+        turbo:  { speedMult: 1.5, spawnMult: 0.68, warnTime: 0.62, scoreMult: 2 }
+      };
+      // Sensitivity presets for close-up 3D head turn (Yaw & Pitch)
+      const SENS = {
+        low:  { deadzone: 0.045, range: 0.19, maxSpeed: 330 },
+        med:  { deadzone: 0.032, range: 0.135, maxSpeed: 390 },
+        high: { deadzone: 0.022, range: 0.095, maxSpeed: 440 }
+      };
+
+      let selectedSkin = 'classic';
+      let selectedDiff = 'normal';
+      let selectedSens = 'med';
+      let faceControlEnabled = true;
+
+      // MediaPipe 3D Face Landmarker (Scale-Invariant Close-Up Head Pose!)
+      let faceLandmarker = null;
+      let mpStatus = 'idle'; // idle | loading | ready | failed
+      let lastVideoTime = -1;
+      let lastMpTs = 0;
+
+      async function initMediaPipe() {
+        if (mpStatus === 'loading' || mpStatus === 'ready') return;
+        mpStatus = 'loading';
+        updateBgStatusLabel();
+        try {
+          const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.mjs');
+          const filesetResolver = await vision.FilesetResolver.forVisionTasks(
+            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
+          );
+          const modelUrl = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+          try {
+            faceLandmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
+              baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
+              runningMode: 'VIDEO',
+              numFaces: 1
+            });
+          } catch (gpuErr) {
+            // Automatic CPU fallback on devices without WebGL2 GPU delegate
+            faceLandmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
+              baseOptions: { modelAssetPath: modelUrl, delegate: 'CPU' },
+              runningMode: 'VIDEO',
+              numFaces: 1
+            });
+          }
+          mpStatus = 'ready';
+          tracker.needsAutoCal = true;
+          updateBgStatusLabel();
+          showToast('ردیاب سه‌بعدی چهره (3D) آماده شد! 🎯');
+        } catch (e) {
+          mpStatus = 'failed';
+          updateBgStatusLabel();
+        }
+      }
+
+      // 3D Head-Pose + Nose-Lock Tracker State
+      const tracker = {
+        active: false,
+        detected: false,
+        is3D: false,
+        // Scale-invariant head rotation angles (yaw/pitch)
+        yaw: 0,
+        pitch: 0,
+        smoothYaw: 0,
+        smoothPitch: 0,
+        calYaw: 0,
+        calPitch: 0,
+        // Screen-mapped nose tip coordinates for subtle visual lock indicator
+        noseScreenX: 0.5,
+        noseScreenY: 0.5,
+        needsAutoCal: true,
+        frameSkip: 0
+      };
+
+      function calibrateFaceCenter(manual) {
+        tracker.calYaw = tracker.smoothYaw;
+        tracker.calPitch = tracker.smoothPitch;
+        tracker.needsAutoCal = false;
+        if (manual) showToast('زاویه مرکز سرت تنظیم شد! 🎯');
+      }
+
+      // Compute exact scale-invariant 3D Head Yaw & Pitch from MediaPipe landmarks
+      // Works identically whether phone is 20cm (close-up selfie!) or 1m away!
+      function processFaceTracking(nowMs) {
+        if (!cameraActive || !faceControlEnabled || video.readyState < 2) {
+          tracker.active = false;
+          tracker.detected = false;
+          return;
+        }
+        tracker.active = true;
+
+        // 1) Primary: MediaPipe 3D Face Landmarker (478 landmarks -> exact close-up head rotation!)
+        if (mpStatus === 'ready' && faceLandmarker) {
+          if (video.currentTime === lastVideoTime) return;
+          lastVideoTime = video.currentTime;
+          let ts = Math.round(nowMs);
+          if (ts <= lastMpTs) ts = lastMpTs + 1;
+          lastMpTs = ts;
+
+          try {
+            const res = faceLandmarker.detectForVideo(video, ts);
+            if (res && res.faceLandmarks && res.faceLandmarks.length > 0) {
+              const lm = res.faceLandmarks[0];
+              const nose = lm[1];       // Nose tip
+              const leftEdge = lm[234]; // Left cheek/ear edge
+              const rightEdge = lm[454];// Right cheek/ear edge
+              const forehead = lm[10];  // Top forehead
+              const chin = lm[152];     // Bottom chin
+
+              const faceW = Math.max(0.06, Math.abs(rightEdge.x - leftEdge.x));
+              const faceH = Math.max(0.06, Math.abs(chin.y - forehead.y));
+              const midX = (leftEdge.x + rightEdge.x) * 0.5;
+              const midY = (forehead.y + chin.y) * 0.5;
+
+              // Scale-invariant head turn (Yaw) & nod (Pitch)
+              const rawYaw = (nose.x - midX) / faceW;
+              const rawPitch = (nose.y - midY) / faceH;
+
+              // Mirror horizontal steering when selfie camera is mirrored
+              tracker.yaw = facingMode === 'user' ? -rawYaw : rawYaw;
+              tracker.pitch = rawPitch;
+
+              // Map nose tip to cover-fitted canvas screen coordinates
+              const vw = video.videoWidth || 720;
+              const vh = video.videoHeight || 1280;
+              const scale = Math.max(W / vw, H / vh);
+              const dw = vw * scale;
+              const dh = vh * scale;
+              const dx = (W - dw) * 0.5;
+              const dy = (H - dh) * 0.5;
+              const nx = facingMode === 'user' ? (1 - nose.x) : nose.x;
+              tracker.noseScreenX = (dx + nx * dw) / W;
+              tracker.noseScreenY = (dy + nose.y * dh) / H;
+
+              tracker.smoothYaw += (tracker.yaw - tracker.smoothYaw) * 0.36;
+              tracker.smoothPitch += (tracker.pitch - tracker.smoothPitch) * 0.36;
+              tracker.detected = true;
+              tracker.is3D = true;
+
+              if (tracker.needsAutoCal) {
+                tracker.calYaw = tracker.smoothYaw;
+                tracker.calPitch = tracker.smoothPitch;
+                tracker.needsAutoCal = false;
+              }
+              return;
+            } else {
+              tracker.detected = false;
+              return;
+            }
+          } catch (e) {
+            // Fall through to lightweight fallback on transient error
+          }
+        }
+
+        // 2) Instant Lightweight Fallback (while MediaPipe downloads or if offline)
+        tracker.frameSkip = (tracker.frameSkip + 1) & 1;
+        if (tracker.frameSkip === 1) return;
+        trackCtx.save();
+        if (facingMode === 'user') {
+          trackCtx.translate(TW, 0);
+          trackCtx.scale(-1, 1);
+        }
+        trackCtx.drawImage(video, 0, 0, TW, TH);
+        trackCtx.restore();
+        const data = trackCtx.getImageData(0, 0, TW, TH).data;
+        let sx = 0, sy = 0, sw = 0;
+        for (let y = 4; y < TH - 4; y++) {
+          for (let x = 4; x < TW - 4; x++) {
+            const p = (y * TW + x) * 4;
+            const r = data[p], g = data[p + 1], b = data[p + 2];
+            const luma = (r * 77 + g * 150 + b * 29) >> 8;
+            if (luma > 42) {
+              const cb = 128 - 0.1687 * r - 0.3313 * g + 0.5 * b;
+              const cr = 128 + 0.5 * r - 0.4187 * g - 0.0813 * b;
+              if (cb >= 77 && cb <= 127 && cr >= 133 && cr <= 175) {
+                sx += x; sy += y; sw += 1;
+              }
+            }
+          }
+        }
+        if (sw > 24) {
+          const cx = (sx / sw) / TW;
+          const cy = (sy / sw) / TH;
+          tracker.noseScreenX = cx;
+          tracker.noseScreenY = cy;
+          tracker.smoothYaw += ((cx - 0.5) - tracker.smoothYaw) * 0.3;
+          tracker.smoothPitch += ((cy - 0.5) - tracker.smoothPitch) * 0.3;
+          tracker.detected = true;
+          tracker.is3D = false;
+          if (tracker.needsAutoCal) {
+            tracker.calYaw = tracker.smoothYaw;
+            tracker.calPitch = tracker.smoothPitch;
+            tracker.needsAutoCal = false;
+          }
+        } else {
+          tracker.detected = false;
+        }
+      }
+
+      // Safe rounded rect helper
+      function drawRoundRect(x, y, w, h, r) {
+        if (ctx.roundRect) {
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, r);
+          return;
+        }
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      let W = 390;
+      let H = 693;
+      let dpr = 1;
+      const bounds = { x: 24, y: 66, w: 342, h: 515 };
+
+      function updatePlayBounds() {
+        bounds.x = Math.round(W * 0.06);
+        bounds.y = 64;
+        bounds.w = Math.round(W - bounds.x * 2);
+        bounds.h = Math.round(H - 178);
+      }
+
+      function resizeCanvas() {
+        const rect = stage.getBoundingClientRect();
+        W = Math.max(280, Math.round(rect.width));
+        H = Math.max(460, Math.round(rect.height));
+        dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        updatePlayBounds();
+        if (state.status === 'idle') {
+          resetPlayerPosition();
+        } else {
+          const half = state.player.size * 0.5;
+          state.player.x = Math.max(bounds.x + half, Math.min(bounds.x + bounds.w - half, state.player.x));
+          state.player.y = Math.max(bounds.y + half, Math.min(bounds.y + bounds.h - half, state.player.y));
+          state.portal.x = bounds.x + bounds.w * 0.5;
+          state.portal.y = bounds.y + 38;
+        }
+      }
+
+      // Web Audio API + Recording Audio Bus
+      let audioCtx = null;
+      let audioDest = null;
+      let soundEnabled = true;
+
+      function ensureAudio() {
+        if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+          try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new Ctx();
+            if (audioCtx.createMediaStreamDestination) {
+              audioDest = audioCtx.createMediaStreamDestination();
+            }
+          } catch (e) {}
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(freq, type, dur, vol, slideTo) {
+        if (!soundEnabled) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type || 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+          gain.gain.setValueAtTime(vol || 0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          if (audioDest) gain.connect(audioDest);
+          osc.start(now);
+          osc.stop(now + dur);
+        } catch (e) {}
+      }
+
+      const sfx = {
+        dash: () => playTone(320, 'triangle', 0.1, 0.13, 690),
+        diamond: (combo) => {
+          const base = 620 + Math.min(combo, 5) * 90;
+          playTone(base, 'sine', 0.08, 0.14, base * 1.45);
+          setTimeout(() => playTone(base * 1.45, 'sine', 0.1, 0.11, base * 1.9), 50);
+        },
+        shield: () => playTone(440, 'sine', 0.2, 0.14, 880),
+        warn: () => playTone(880, 'square', 0.05, 0.045, 820),
+        zap: () => playTone(185, 'sawtooth', 0.14, 0.09, 85),
+        shieldBreak: () => playTone(520, 'sawtooth', 0.18, 0.14, 150),
+        fail: () => {
+          playTone(250, 'sawtooth', 0.16, 0.15, 120);
+          setTimeout(() => playTone(150, 'sawtooth', 0.28, 0.15, 65), 130);
+        },
+        win: () => {
+          [523, 659, 784, 1046].forEach((f, i) => {
+            setTimeout(() => playTone(f, 'triangle', 0.15, 0.14), i * 80);
+          });
+        }
+      };
+
+      let toastTimer = null;
+      function showToast(msg, duration = 2400) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.add('hidden'), duration);
+      }
+
+      // Camera Management
+      let cameraActive = false;
+      let greenScreen = false;
+      let facingMode = 'user';
+      let mediaStream = null;
+      let cameraBusy = false;
+
+      function updateBgStatusLabel() {
+        if (cameraActive) {
+          if (faceControlEnabled) {
+            if (mpStatus === 'loading') bgModeLabel.textContent = 'در حال لود ردیاب 3D...';
+            else if (mpStatus === 'ready') bgModeLabel.textContent = 'ردیاب سه‌بعدی چهره (فعال)';
+            else bgModeLabel.textContent = 'ردیاب حرکت (آفلاین)';
+          } else {
+            bgModeLabel.textContent = facingMode === 'user' ? 'دوربین سلفی' : 'دوربین عقب';
+          }
+        } else if (greenScreen) {
+          bgModeLabel.textContent = 'حالت: پرده سبز';
+        } else {
+          bgModeLabel.textContent = 'حالت: ساده';
+        }
+        modeHint.textContent = faceControlEnabled ? '← TURN HEAD (3D) →' : '← SWIPE TO DASH →';
+      }
+
+      async function startCamera() {
+        if (cameraBusy) return false;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('دوربین در این مرورگر در دسترس نیست (نیاز به HTTPS). اگر در تلگرام هستید، از منوی بالا «Open in Chrome / Safari» را بزنید.', 6500);
+          return false;
+        }
+        cameraBusy = true;
+        try {
+          const newStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: facingMode },
+              width: { ideal: 720 },
+              height: { ideal: 1280 },
+              frameRate: { ideal: 30, max: 60 }
+            },
+            audio: false
+          });
+          if (mediaStream) {
+            mediaStream.getTracks().forEach(t => t.stop());
+          }
+          mediaStream = newStream;
+          video.srcObject = mediaStream;
+          await video.play();
+          cameraActive = true;
+          greenScreen = false;
+          lastVideoTime = -1;
+          tracker.needsAutoCal = true;
+          btnCamera.classList.add('active');
+          btnGreen.classList.remove('active');
+          lblCamera.textContent = 'دوربین روشن';
+          lblGreen.textContent = 'پرده سبز';
+          if (faceControlEnabled && mpStatus === 'idle') {
+            initMediaPipe();
+          }
+          updateBgStatusLabel();
+          showToast(facingMode === 'user' ? 'دوربین سلفی روشن شد؛ سرت رو بچرخون 🙂' : 'دوربین عقب فعال شد 📷');
+          cameraBusy = false;
+          return true;
+        } catch (err) {
+          cameraBusy = false;
+          if (!cameraActive) {
+            btnCamera.classList.remove('active');
+            lblCamera.textContent = 'دوربین';
+            updateBgStatusLabel();
+          }
+          showToast('دسترسی دوربین تایید نشد؛ کنترل با دست فعال است. اگر در تلگرام هستید، از منوی بالا «Open in Chrome / Safari» را بزنید.', 6500);
+          return false;
+        }
+      }
+
+      function stopCamera() {
+        if (mediaStream) {
+          mediaStream.getTracks().forEach(t => t.stop());
+          mediaStream = null;
+        }
+        video.srcObject = null;
+        cameraActive = false;
+        tracker.active = false;
+        tracker.detected = false;
+        btnCamera.classList.remove('active');
+        lblCamera.textContent = 'دوربین';
+        updateBgStatusLabel();
+      }
+
+      // Combined Video + Audio Recorder
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let isRecording = false;
+      let recExt = 'webm';
+
+      function toggleRecording() {
+        ensureAudio();
+        if (isRecording) {
+          try { mediaRecorder.stop(); } catch (e) {}
+          isRecording = false;
+          btnRecord.classList.remove('recording');
+          recBadge.classList.add('hidden');
+          lblRecord.textContent = 'ضبط ویدیو';
+          return;
+        }
+
+        if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+          showToast('از اسکرین‌رکورد گوشی برای ضبط استفاده کنید');
+          return;
+        }
+
+        try {
+          const canvasStream = canvas.captureStream(30);
+          const tracks = [...canvasStream.getVideoTracks()];
+          if (audioDest && audioDest.stream) {
+            const aTracks = audioDest.stream.getAudioTracks();
+            if (aTracks.length > 0) tracks.push(aTracks[0]);
+          }
+          const combined = new MediaStream(tracks);
+
+          const candidates = [
+            { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+            { mime: 'video/mp4', ext: 'mp4' },
+            { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+            { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+            { mime: 'video/webm', ext: 'webm' }
+          ];
+          let chosen = null;
+          for (const c of candidates) {
+            if (MediaRecorder.isTypeSupported(c.mime)) { chosen = c; break; }
+          }
+          recExt = chosen ? chosen.ext : 'webm';
+          mediaRecorder = chosen
+            ? new MediaRecorder(combined, { mimeType: chosen.mime, videoBitsPerSecond: 3500000 })
+            : new MediaRecorder(combined);
+
+          recordedChunks = [];
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+          };
+          mediaRecorder.onstop = () => {
+            if (recordedChunks.length > 0) {
+              const type = chosen ? chosen.mime.split(';')[0] : 'video/webm';
+              const blob = new Blob(recordedChunks, { type });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'laser-heist-' + Date.now() + '.' + recExt;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(() => URL.revokeObjectURL(url), 5000);
+              showToast('ویدیو با صدا ذخیره شد! 🎬');
+            }
+          };
+          mediaRecorder.start(250);
+          isRecording = true;
+          btnRecord.classList.add('recording');
+          recBadge.classList.remove('hidden');
+          lblRecord.textContent = 'توقف و ذخیره';
+          showToast('ضبط شروع شد! 🔴');
+        } catch (e) {
+          showToast('خطا در ضبط؛ از اسکرین‌رکورد گوشی استفاده کنید');
+        }
+      }
+
+      let bestScore = 0;
+      try {
+        bestScore = parseInt(localStorage.getItem('laser_heist_pro_best') || '0', 10) || 0;
+      } catch (e) {}
+      bestScoreStart.textContent = bestScore;
+
+      const state = {
+        status: 'idle',
+        level: 1,
+        score: 0,
+        elapsed: 0,
+        combo: 0,
+        comboTimer: 0,
+        shake: 0,
+        flash: 0,
+        levelUpTimer: 0,
+        player: {
+          x: 200,
+          y: 420,
+          vx: 0,
+          vy: 0,
+          size: 32,
+          lookX: 0,
+          lookY: -1,
+          shield: false,
+          invuln: 0,
+          trail: []
+        },
+        diamonds: [],
+        collected: 0,
+        totalDiamonds: 3,
+        portal: { active: false, x: 200, y: 102, r: 25 },
+        lasers: [],
+        sweeperLasers: [],
+        drone: null,
+        shieldItem: null,
+        particles: [],
+        popups: [],
+        laserSpawnTimer: 1.5
+      };
+
+      let lastHudSec = -1;
+      let lastHudScore = -1;
+
+      function resetPlayerPosition() {
+        state.player.x = bounds.x + bounds.w * 0.5;
+        state.player.y = bounds.y + bounds.h * 0.84;
+        state.player.vx = 0;
+        state.player.vy = 0;
+        state.player.trail.length = 0;
+      }
+
+      function setupLevel(lvl) {
+        const diff = DIFFS[selectedDiff];
+        state.level = lvl;
+        state.collected = 0;
+        state.combo = 0;
+        state.comboTimer = 0;
+        state.totalDiamonds = Math.min(3 + lvl, 8);
+        state.diamonds.length = 0;
+        state.lasers.length = 0;
+        state.sweeperLasers.length = 0;
+        state.shieldItem = null;
+        state.portal.active = false;
+        state.portal.x = bounds.x + bounds.w * 0.5;
+        state.portal.y = bounds.y + 38;
+        state.laserSpawnTimer = Math.max(0.85, (2.1 - lvl * 0.12) * diff.spawnMult);
+
+        resetPlayerPosition();
+        state.player.invuln = 1.0;
+
+        const pad = 34;
+        for (let i = 0; i < state.totalDiamonds; i++) {
+          let dx, dy, tries = 0;
+          do {
+            dx = bounds.x + pad + Math.random() * (bounds.w - pad * 2);
+            dy = bounds.y + 78 + Math.random() * (bounds.h - 148);
+            tries++;
+          } while (
+            tries < 30 &&
+            (Math.hypot(dx - state.player.x, dy - state.player.y) < 88 ||
+              state.diamonds.some(d => Math.hypot(d.x - dx, d.y - dy) < 54))
+          );
+          state.diamonds.push({ x: dx, y: dy, taken: false, bob: Math.random() * Math.PI * 2 });
+        }
+
+        const sweepCount = Math.min(1 + Math.floor(lvl / 2), 3);
+        for (let i = 0; i < sweepCount; i++) {
+          const horiz = i % 2 === 0;
+          const speed = (62 + lvl * 13) * diff.speedMult * (Math.random() > 0.5 ? 1 : -1);
+          const pos = horiz
+            ? bounds.y + 92 + Math.random() * (bounds.h * 0.45)
+            : bounds.x + 48 + Math.random() * (bounds.w - 96);
+          state.sweeperLasers.push({
+            horiz,
+            pos,
+            speed,
+            gapStart: 0.25 + Math.random() * 0.5,
+            gapSize: Math.max(0.24, 0.34 - lvl * 0.014)
+          });
+        }
+
+        if (lvl >= 2) {
+          state.drone = {
+            x: bounds.x + 48,
+            y: bounds.y + 88,
+            speed: Math.min((54 + lvl * 9) * diff.speedMult, 145),
+            angle: 0
+          };
+        } else {
+          state.drone = null;
+        }
+
+        if (lvl >= 2 && !state.player.shield) {
+          state.shieldItem = {
+            x: bounds.x + 48 + Math.random() * (bounds.w - 96),
+            y: bounds.y + 110 + Math.random() * (bounds.h - 210),
+            taken: false,
+            bob: 0
+          };
+        }
+
+        updateHud(true);
+      }
+
+      function startGame() {
+        ensureAudio();
+        state.status = 'playing';
+        state.score = 0;
+        state.elapsed = 0;
+        state.player.shield = false;
+        state.particles.length = 0;
+        state.popups.length = 0;
+        tracker.needsAutoCal = true;
+        startOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        endOverlay.classList.add('hidden');
+        setPauseUi(false);
+        setupLevel(1);
+      }
+
+      function setPauseUi(paused) {
+        iconPause.classList.toggle('hidden', paused);
+        iconPlay.classList.toggle('hidden', !paused);
+        lblPause.textContent = paused ? 'ادامه' : 'توقف';
+      }
+
+      function togglePause() {
+        if (state.status === 'playing') {
+          state.status = 'paused';
+          pauseOverlay.classList.remove('hidden');
+          setPauseUi(true);
+        } else if (state.status === 'paused') {
+          state.status = 'playing';
+          pauseOverlay.classList.add('hidden');
+          setPauseUi(false);
+          lastTime = performance.now();
+        }
+      }
+
+      function triggerGameOver(reason) {
+        if (state.status !== 'playing') return;
+        state.status = 'gameover';
+        state.shake = 13;
+        state.flash = 0.5;
+        sfx.fail();
+        spawnBurst(state.player.x, state.player.y, '#ff2e55', 22);
+
+        if (state.score > bestScore) {
+          bestScore = state.score;
+          try {
+            localStorage.setItem('laser_heist_pro_best', String(bestScore));
+          } catch (e) {}
+        }
+
+        endBadge.textContent = 'BUSTED!';
+        endSubtitle.textContent = reason || 'لیزر تو رو زد!';
+        endScore.textContent = state.score;
+        endBest.textContent = bestScore;
+        bestScoreStart.textContent = bestScore;
+        endOverlay.classList.remove('hidden');
+      }
+
+      function dash(dirX, dirY) {
+        if (state.status !== 'playing') return;
+        ensureAudio();
+        const speed = 530;
+        state.player.vx = dirX * speed;
+        state.player.vy = dirY * speed;
+        state.player.lookX = dirX;
+        state.player.lookY = dirY;
+        sfx.dash();
+        spawnBurst(state.player.x, state.player.y, SKINS[selectedSkin].body, 5);
+      }
+
+      function spawnBurst(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          if (state.particles.length >= 45) state.particles.shift();
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 45 + Math.random() * 185;
+          state.particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0.32 + Math.random() * 0.3,
+            maxLife: 0.62,
+            size: 2.5 + Math.random() * 3.5,
+            color
+          });
+        }
+      }
+
+      function spawnPopup(x, y, text, color) {
+        state.popups.push({ x, y, text, color: color || '#fde047', life: 0.85, maxLife: 0.85 });
+      }
+
+      function spawnWarningLaser() {
+        const diff = DIFFS[selectedDiff];
+        const horiz = Math.random() > 0.42;
+        let pos, tries = 0;
+        do {
+          pos = horiz
+            ? bounds.y + 52 + Math.random() * (bounds.h - 104)
+            : bounds.x + 42 + Math.random() * (bounds.w - 84);
+          tries++;
+        } while (
+          tries < 12 &&
+          Math.abs(pos - (horiz ? state.player.y : state.player.x)) < 75
+        );
+
+        const warnDuration = Math.max(0.55, diff.warnTime - state.level * 0.03);
+        state.lasers.push({
+          horiz,
+          pos,
+          phase: 'warn',
+          timer: warnDuration,
+          maxWarn: warnDuration
+        });
+        sfx.warn();
+      }
+
+      function hitPlayer(reason) {
+        if (state.player.invuln > 0) return;
+        if (state.player.shield) {
+          state.player.shield = false;
+          state.player.invuln = 1.25;
+          state.shake = 8;
+          sfx.shieldBreak();
+          spawnBurst(state.player.x, state.player.y, '#38bdf8', 16);
+          spawnPopup(state.player.x, state.player.y - 18, 'SHIELD!', '#38bdf8');
+          showToast('سپر نجاتت داد! 🛡️');
+          return;
+        }
+        triggerGameOver(reason);
+      }
+
+      function updateHud(force) {
+        const sec = Math.floor(state.elapsed);
+        if (force || sec !== lastHudSec) {
+          lastHudSec = sec;
+          const mins = String(Math.floor(sec / 60)).padStart(2, '0');
+          const rem = String(sec % 60).padStart(2, '0');
+          hudTimer.textContent = mins + ':' + rem;
+        }
+        if (force || state.score !== lastHudScore) {
+          lastHudScore = state.score;
+          hudScore.textContent = state.score;
+        }
+        if (force) {
+          hudLevel.textContent = state.level;
+          hudDiamonds.textContent = state.collected + '/' + state.totalDiamonds;
+        }
+      }
+
+      function update(dt) {
+        if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 36);
+        if (state.flash > 0) state.flash = Math.max(0, state.flash - dt * 2.2);
+
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) state.particles.splice(i, 1);
+        }
+
+        for (let i = state.popups.length - 1; i >= 0; i--) {
+          const pop = state.popups[i];
+          pop.y -= 36 * dt;
+          pop.life -= dt;
+          if (pop.life <= 0) state.popups.splice(i, 1);
+        }
+
+        if (state.status === 'levelup') {
+          state.levelUpTimer -= dt;
+          if (state.levelUpTimer <= 0) {
+            state.status = 'playing';
+            setupLevel(state.level + 1);
+          }
+          return;
+        }
+
+        if (state.status !== 'playing') return;
+
+        const diff = DIFFS[selectedDiff];
+        state.elapsed += dt;
+        if (state.comboTimer > 0) {
+          state.comboTimer -= dt;
+          if (state.comboTimer <= 0) state.combo = 0;
+        }
+
+        const p = state.player;
+        if (p.invuln > 0) p.invuln -= dt;
+
+        // Apply Scale-Invariant Close-Up 3D Head Rotation (Yaw & Pitch)
+        if (tracker.active && tracker.detected && faceControlEnabled) {
+          const sens = SENS[selectedSens];
+          const dx = tracker.smoothYaw - tracker.calYaw;
+          const dy = tracker.smoothPitch - tracker.calPitch;
+          const mag = Math.hypot(dx, dy);
+          if (mag > sens.deadzone) {
+            const norm = Math.min(1, (mag - sens.deadzone) / sens.range);
+            const targetSpeed = sens.maxSpeed * norm;
+            const fx = (dx / mag) * targetSpeed;
+            const fy = (dy / mag) * targetSpeed;
+            p.vx += (fx - p.vx) * Math.min(1, dt * 13);
+            p.vy += (fy - p.vy) * Math.min(1, dt * 13);
+            p.lookX = dx / mag;
+            p.lookY = dy / mag;
+          } else {
+            const brake = Math.pow(0.002, dt);
+            p.vx *= brake;
+            p.vy *= brake;
+          }
+        } else {
+          const drag = Math.pow(0.011, dt);
+          p.vx *= drag;
+          p.vy *= drag;
+        }
+
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (Math.abs(p.vx) + Math.abs(p.vy) < 10) {
+          p.vx = 0;
+          p.vy = 0;
+        }
+
+        const half = p.size * 0.5;
+        if (p.x < bounds.x + half) { p.x = bounds.x + half; p.vx = 0; }
+        if (p.x > bounds.x + bounds.w - half) { p.x = bounds.x + bounds.w - half; p.vx = 0; }
+        if (p.y < bounds.y + half) { p.y = bounds.y + half; p.vy = 0; }
+        if (p.y > bounds.y + bounds.h - half) { p.y = bounds.y + bounds.h - half; p.vy = 0; }
+
+        if (Math.hypot(p.vx, p.vy) > 75) {
+          p.trail.push({ x: p.x, y: p.y, a: 0.6 });
+          if (p.trail.length > 7) p.trail.shift();
+        }
+        for (let i = p.trail.length - 1; i >= 0; i--) {
+          p.trail[i].a -= dt * 3.5;
+          if (p.trail[i].a <= 0) p.trail.splice(i, 1);
+        }
+
+        for (const d of state.diamonds) {
+          d.bob += dt * 4;
+          if (!d.taken && Math.hypot(p.x - d.x, p.y - d.y) < half + 16) {
+            d.taken = true;
+            state.collected++;
+            state.combo++;
+            state.comboTimer = 2.6;
+            const pts = Math.round(100 * state.level * diff.scoreMult * (1 + (state.combo - 1) * 0.25));
+            state.score += pts;
+            sfx.diamond(state.combo);
+            spawnBurst(d.x, d.y, '#38bdf8', 12);
+            spawnPopup(d.x, d.y - 12, '+' + pts + (state.combo > 1 ? ' x' + state.combo : ''), '#38bdf8');
+            hudDiamonds.textContent = state.collected + '/' + state.totalDiamonds;
+            if (state.collected >= state.totalDiamonds) {
+              state.portal.active = true;
+              showToast('دروازه فرار باز شد! برو بالا 🚪✨');
+            }
+          }
+        }
+
+        if (state.shieldItem && !state.shieldItem.taken) {
+          state.shieldItem.bob += dt * 3.5;
+          if (Math.hypot(p.x - state.shieldItem.x, p.y - state.shieldItem.y) < half + 16) {
+            state.shieldItem.taken = true;
+            p.shield = true;
+            state.score += 50;
+            sfx.shield();
+            spawnBurst(state.shieldItem.x, state.shieldItem.y, '#fbbf24', 12);
+            spawnPopup(state.shieldItem.x, state.shieldItem.y - 12, 'SHIELD +50', '#fbbf24');
+            showToast('سپر فعال شد! 🛡️');
+          }
+        }
+
+        if (state.portal.active) {
+          if (Math.hypot(p.x - state.portal.x, p.y - state.portal.y) < state.portal.r + half * 0.72) {
+            const bonus = Math.round(250 * state.level * diff.scoreMult);
+            state.score += bonus;
+            state.status = 'levelup';
+            state.levelUpTimer = 1.1;
+            sfx.win();
+            spawnBurst(state.portal.x, state.portal.y, '#fbbf24', 20);
+            spawnBurst(state.portal.x, state.portal.y, '#34d399', 16);
+            spawnPopup(state.portal.x, state.portal.y + 20, '+' + bonus, '#34d399');
+            showToast('مرحله ' + state.level + ' رد شد! 🎉');
+            updateHud(true);
+            return;
+          }
+        }
+
+        state.laserSpawnTimer -= dt;
+        if (state.laserSpawnTimer <= 0) {
+          spawnWarningLaser();
+          state.laserSpawnTimer = Math.max(0.75, (2.05 - state.level * 0.13) * diff.spawnMult);
+        }
+
+        for (let i = state.lasers.length - 1; i >= 0; i--) {
+          const l = state.lasers[i];
+          l.timer -= dt;
+          if (l.phase === 'warn' && l.timer <= 0) {
+            l.phase = 'fire';
+            l.timer = 0.38;
+            sfx.zap();
+            state.shake = Math.max(state.shake, 3.5);
+          } else if (l.phase === 'fire') {
+            const dist = l.horiz ? Math.abs(p.y - l.pos) : Math.abs(p.x - l.pos);
+            if (dist < half - 3) {
+              hitPlayer('لیزر قرمز تو رو زد! ⚡');
+            }
+            if (l.timer <= 0) state.lasers.splice(i, 1);
+          }
+        }
+
+        for (const s of state.sweeperLasers) {
+          s.pos += s.speed * dt;
+          if (s.horiz) {
+            if (s.pos < bounds.y + 62) { s.pos = bounds.y + 62; s.speed = Math.abs(s.speed); }
+            if (s.pos > bounds.y + bounds.h - 40) { s.pos = bounds.y + bounds.h - 40; s.speed = -Math.abs(s.speed); }
+            const g1 = bounds.x + bounds.w * (s.gapStart - s.gapSize * 0.5);
+            const g2 = bounds.x + bounds.w * (s.gapStart + s.gapSize * 0.5);
+            if (Math.abs(p.y - s.pos) < half - 4 && (p.x < g1 + 6 || p.x > g2 - 6)) {
+              hitPlayer('به لیزر متحرک برخورد کردی!');
+            }
+          } else {
+            if (s.pos < bounds.x + 36) { s.pos = bounds.x + 36; s.speed = Math.abs(s.speed); }
+            if (s.pos > bounds.x + bounds.w - 36) { s.pos = bounds.x + bounds.w - 36; s.speed = -Math.abs(s.speed); }
+            const g1 = bounds.y + bounds.h * (s.gapStart - s.gapSize * 0.5);
+            const g2 = bounds.y + bounds.h * (s.gapStart + s.gapSize * 0.5);
+            if (Math.abs(p.x - s.pos) < half - 4 && (p.y < g1 + 6 || p.y > g2 - 6)) {
+              hitPlayer('به لیزر متحرک برخورد کردی!');
+            }
+          }
+        }
+
+        if (state.drone) {
+          const dr = state.drone;
+          const dx = p.x - dr.x;
+          const dy = p.y - dr.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          dr.x += (dx / dist) * dr.speed * dt;
+          dr.y += (dy / dist) * dr.speed * dt;
+          dr.angle = Math.atan2(dy, dx);
+          if (dist < half + 13) {
+            hitPlayer('پهپاد امنیتی گرفتت! 👁️');
+          }
+        }
+
+        updateHud(false);
+      }
+
+      function drawBackground() {
+        if (cameraActive && video.readyState >= 2) {
+          const vw = video.videoWidth || 720;
+          const vh = video.videoHeight || 1280;
+          const scale = Math.max(W / vw, H / vh);
+          const dw = vw * scale;
+          const dh = vh * scale;
+          const dx = (W - dw) * 0.5;
+          const dy = (H - dh) * 0.5;
+          ctx.save();
+          if (facingMode === 'user') {
+            ctx.translate(W, 0);
+            ctx.scale(-1, 1);
+          }
+          ctx.drawImage(video, dx, dy, dw, dh);
+          ctx.restore();
+        } else if (greenScreen) {
+          ctx.fillStyle = '#00ff00';
+          ctx.fillRect(0, 0, W, H);
+        } else {
+          ctx.fillStyle = '#0b0f19';
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+
+      function drawNeonLine(x1, y1, x2, y2, outerColor, midColor, outerW, midW, coreW) {
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = outerColor;
+        ctx.lineWidth = outerW;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = midColor;
+        ctx.lineWidth = midW;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = coreW;
+        ctx.stroke();
+      }
+
+      function drawGameOverlay(t) {
+        ctx.save();
+        if (state.shake > 0) {
+          ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+        }
+
+        // Subtle 3D Nose-Lock & Head-Turn Steering Compass
+        if (tracker.active && tracker.detected && faceControlEnabled) {
+          const nx = tracker.noseScreenX * W;
+          const ny = tracker.noseScreenY * H;
+          const dx = (tracker.smoothYaw - tracker.calYaw) * 190;
+          const dy = (tracker.smoothPitch - tracker.calPitch) * 190;
+
+          ctx.strokeStyle = tracker.is3D ? 'rgba(52, 211, 153, 0.55)' : 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(nx, ny, 14, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = tracker.is3D ? '#34d399' : '#38bdf8';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(nx, ny);
+          ctx.lineTo(nx + dx, ny + dy);
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(nx + dx, ny + dy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Neon Viewfinder Frame
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(bounds.x, bounds.y, bounds.w, bounds.h);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(bounds.x, bounds.y, bounds.w, bounds.h);
+
+        const cLen = 18;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3.5;
+        const corners = [
+          [bounds.x, bounds.y, 1, 1],
+          [bounds.x + bounds.w, bounds.y, -1, 1],
+          [bounds.x, bounds.y + bounds.h, 1, -1],
+          [bounds.x + bounds.w, bounds.y + bounds.h, -1, -1]
+        ];
+        ctx.beginPath();
+        for (const [cx, cy, sx, sy] of corners) {
+          ctx.moveTo(cx, cy + sy * cLen);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx + sx * cLen, cy);
+        }
+        ctx.stroke();
+
+        // Escape Portal
+        const pt = state.portal;
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        if (pt.active) {
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+          ctx.beginPath();
+          ctx.arc(0, 0, pt.r + 7, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.rotate(t * 3);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 4;
+          ctx.setLineDash([10, 6]);
+          ctx.beginPath();
+          ctx.arc(0, 0, pt.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.rotate(-t * 3);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 11px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('EXIT', 0, 4);
+        } else {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.setLineDash([5, 5]);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, pt.r - 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.font = '700 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('LOCKED', 0, 4);
+        }
+        ctx.restore();
+
+        // Sweeping Lasers
+        for (const s of state.sweeperLasers) {
+          if (s.horiz) {
+            const g1 = bounds.x + bounds.w * (s.gapStart - s.gapSize * 0.5);
+            const g2 = bounds.x + bounds.w * (s.gapStart + s.gapSize * 0.5);
+            drawNeonLine(bounds.x, s.pos, g1, s.pos, 'rgba(6, 182, 212, 0.35)', '#22d3ee', 12, 5, 2);
+            drawNeonLine(g2, s.pos, bounds.x + bounds.w, s.pos, 'rgba(6, 182, 212, 0.35)', '#22d3ee', 12, 5, 2);
+          } else {
+            const g1 = bounds.y + bounds.h * (s.gapStart - s.gapSize * 0.5);
+            const g2 = bounds.y + bounds.h * (s.gapStart + s.gapSize * 0.5);
+            drawNeonLine(s.pos, bounds.y, s.pos, g1, 'rgba(6, 182, 212, 0.35)', '#22d3ee', 12, 5, 2);
+            drawNeonLine(s.pos, g2, s.pos, bounds.y + bounds.h, 'rgba(6, 182, 212, 0.35)', '#22d3ee', 12, 5, 2);
+          }
+        }
+
+        // Warning & Firing Lasers
+        for (const l of state.lasers) {
+          const x1 = l.horiz ? bounds.x : l.pos;
+          const y1 = l.horiz ? l.pos : bounds.y;
+          const x2 = l.horiz ? bounds.x + bounds.w : l.pos;
+          const y2 = l.horiz ? l.pos : bounds.y + bounds.h;
+          if (l.phase === 'warn') {
+            const progress = 1 - l.timer / l.maxWarn;
+            ctx.strokeStyle = 'rgba(255, 46, 85, ' + (0.4 + Math.sin(t * 32) * 0.35) + ')';
+            ctx.lineWidth = 2 + progress * 3;
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            drawNeonLine(x1, y1, x2, y2, 'rgba(255, 46, 85, 0.42)', '#ff2e55', 18, 9, 3.5);
+          }
+        }
+
+        // Diamonds
+        for (const d of state.diamonds) {
+          if (d.taken) continue;
+          const by = Math.sin(d.bob) * 4;
+          ctx.save();
+          ctx.translate(d.x, d.y + by);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#38bdf8';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(0, -14);
+          ctx.lineTo(13, 0);
+          ctx.lineTo(0, 14);
+          ctx.lineTo(-13, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath();
+          ctx.moveTo(0, -7);
+          ctx.lineTo(6, 0);
+          ctx.lineTo(0, 5);
+          ctx.lineTo(-6, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Shield Pickup
+        if (state.shieldItem && !state.shieldItem.taken) {
+          const sy = Math.sin(state.shieldItem.bob) * 4;
+          ctx.save();
+          ctx.translate(state.shieldItem.x, state.shieldItem.y + sy);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fef3c7';
+          ctx.font = 'bold 14px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🛡️', 0, 5);
+          ctx.restore();
+        }
+
+        // Security Drone
+        if (state.drone) {
+          const dr = state.drone;
+          ctx.save();
+          ctx.translate(dr.x, dr.y);
+          ctx.save();
+          ctx.rotate(dr.angle);
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.24)';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, 44, -0.4, 0.4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          ctx.fillStyle = '#a855f7';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.arc(0, 0, 15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(Math.cos(dr.angle) * 4, Math.sin(dr.angle) * 4, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(Math.cos(dr.angle) * 6, Math.sin(dr.angle) * 6, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Player Trail
+        const skin = SKINS[selectedSkin];
+        const p = state.player;
+        for (const tr of p.trail) {
+          ctx.fillStyle = skin.trail + (tr.a * 0.42) + ')';
+          drawRoundRect(tr.x - p.size * 0.5, tr.y - p.size * 0.5, p.size, p.size, 8);
+          ctx.fill();
+        }
+
+        // Ninja Cube Character
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (p.invuln > 0 && Math.floor(t * 16) % 2 === 0) {
+          ctx.globalAlpha = 0.55;
+        }
+        if (p.shield) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size * 0.78, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.fillStyle = skin.body;
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 3;
+        drawRoundRect(-p.size * 0.5, -p.size * 0.5, p.size, p.size, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = skin.band;
+        ctx.fillRect(-p.size * 0.5 + 1.5, -p.size * 0.5 + 4, p.size - 3, 7);
+
+        const ex = p.lookX * 2.5;
+        const ey = p.lookY * 2;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-6 + ex, 3 + ey, 4.5, 0, Math.PI * 2);
+        ctx.arc(6 + ex, 3 + ey, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.arc(-6 + ex * 1.4, 3 + ey * 1.4, 2.2, 0, Math.PI * 2);
+        ctx.arc(6 + ex * 1.4, 3 + ey * 1.4, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Particles
+        for (const ptc of state.particles) {
+          ctx.globalAlpha = Math.max(0, ptc.life / ptc.maxLife);
+          ctx.fillStyle = ptc.color;
+          ctx.beginPath();
+          ctx.arc(ptc.x, ptc.y, ptc.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Floating Score Popups
+        ctx.font = '900 14px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        for (const pop of state.popups) {
+          ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, pop.x, pop.y);
+        }
+        ctx.globalAlpha = 1;
+
+        // Level Up Banner
+        if (state.status === 'levelup') {
+          ctx.save();
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.94)';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          drawRoundRect(W * 0.5 - 102, H * 0.5 - 34, 204, 68, 18);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 23px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('ESCAPED! ✨', W * 0.5, H * 0.5 + 8);
+          ctx.restore();
+        }
+
+        if (state.flash > 0) {
+          ctx.fillStyle = 'rgba(255, 46, 85, ' + state.flash + ')';
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        ctx.restore();
+      }
+
+      // Main 60FPS Loop
+      let lastTime = 0;
+      let rafId = null;
+
+      function loop(ts) {
+        const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
+        lastTime = ts;
+        const t = ts * 0.001;
+
+        processFaceTracking(ts);
+        drawBackground();
+        update(dt);
+        drawGameOverlay(t);
+
+        rafId = requestAnimationFrame(loop);
+      }
+
+      // Swipe Controls
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let swiping = false;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        touchStartX = e.clientX;
+        touchStartY = e.clientY;
+        swiping = true;
+      }, { passive: true });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!swiping || state.status !== 'playing') return;
+        const dx = e.clientX - touchStartX;
+        const dy = e.clientY - touchStartY;
+        if (Math.hypot(dx, dy) >= 24) {
+          swiping = false;
+          if (Math.abs(dx) > Math.abs(dy)) dash(dx > 0 ? 1 : -1, 0);
+          else dash(0, dy > 0 ? 1 : -1);
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('pointerup', (e) => {
+        if (!swiping) return;
+        swiping = false;
+        const dx = e.clientX - touchStartX;
+        const dy = e.clientY - touchStartY;
+        if (Math.hypot(dx, dy) < 18) return;
+        if (Math.abs(dx) > Math.abs(dy)) dash(dx > 0 ? 1 : -1, 0);
+        else dash(0, dy > 0 ? 1 : -1);
+      }, { passive: true });
+
+      // Keyboard Controls
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); dash(0, -1); }
+        else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); dash(0, 1); }
+        else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); dash(-1, 0); }
+        else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); dash(1, 0); }
+        else if (e.key === 'c' || e.key === 'C') { calibrateFaceCenter(true); }
+        else if (e.key === ' ' || e.key === 'Escape') {
+          if (state.status === 'playing' || state.status === 'paused') {
+            e.preventDefault();
+            togglePause();
+          }
+        }
+        else if (e.key === 'Enter' && state.status === 'gameover') { startGame(); }
+      });
+
+      // On-Screen D-Pad
+      document.getElementById('padUp').addEventListener('click', () => dash(0, -1));
+      document.getElementById('padDown').addEventListener('click', () => dash(0, 1));
+      document.getElementById('padLeft').addEventListener('click', () => dash(-1, 0));
+      document.getElementById('padRight').addEventListener('click', () => dash(1, 0));
+
+      // Option Selectors
+      document.querySelectorAll('#ctrlGroup .opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#ctrlGroup .opt-btn').forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          faceControlEnabled = btn.dataset.ctrl === 'face';
+          facingMode = faceControlEnabled ? 'user' : 'environment';
+          btnFaceCtrl.classList.toggle('face-on', faceControlEnabled);
+          lblFaceCtrl.textContent = faceControlEnabled ? 'چرخش سر' : 'با انگشت';
+          updateBgStatusLabel();
+        });
+      });
+
+      document.querySelectorAll('#sensGroup .opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#sensGroup .opt-btn').forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          selectedSens = btn.dataset.sens;
+        });
+      });
+
+      document.querySelectorAll('#diffGroup .opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#diffGroup .opt-btn').forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          selectedDiff = btn.dataset.diff;
+        });
+      });
+
+      document.querySelectorAll('#skinGroup .skin-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#skinGroup .skin-btn').forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          selectedSkin = btn.dataset.skin;
+        });
+      });
+
+      // Main Buttons
+      btnStartCam.addEventListener('click', async () => {
+        await startCamera();
+        startGame();
+      });
+      btnStartPlain.addEventListener('click', startGame);
+      btnReplay.addEventListener('click', startGame);
+      btnMenu.addEventListener('click', () => {
+        state.status = 'idle';
+        endOverlay.classList.add('hidden');
+        startOverlay.classList.remove('hidden');
+        resetPlayerPosition();
+      });
+
+      btnFaceCtrl.addEventListener('click', () => {
+        faceControlEnabled = !faceControlEnabled;
+        btnFaceCtrl.classList.toggle('face-on', faceControlEnabled);
+        lblFaceCtrl.textContent = faceControlEnabled ? 'چرخش سر' : 'با انگشت';
+        if (faceControlEnabled) {
+          tracker.needsAutoCal = true;
+          if (cameraActive && mpStatus === 'idle') initMediaPipe();
+        }
+        updateBgStatusLabel();
+        showToast(faceControlEnabled ? 'کنترل با چرخش سر (3D) روشن شد 🙂' : 'کنترل با انگشت فعال شد 👆');
+      });
+
+      btnCalibrate.addEventListener('click', () => {
+        if (!cameraActive) {
+          showToast('اول دوربین را روشن کن 📷');
+          return;
+        }
+        calibrateFaceCenter(true);
+      });
+
+      btnPause.addEventListener('click', togglePause);
+      btnResume.addEventListener('click', togglePause);
+      btnRestartFromPause.addEventListener('click', startGame);
+
+      btnCamera.addEventListener('click', () => {
+        if (cameraActive) {
+          stopCamera();
+          showToast('دوربین خاموش شد');
+        } else {
+          startCamera();
+        }
+      });
+
+      btnFlip.addEventListener('click', () => {
+        facingMode = facingMode === 'environment' ? 'user' : 'environment';
+        if (cameraActive) {
+          startCamera();
+        } else {
+          showToast(facingMode === 'user' ? 'تنظیم روی دوربین سلفی' : 'تنظیم روی دوربین عقب');
+        }
+      });
+
+      btnGreen.addEventListener('click', () => {
+        if (cameraActive) stopCamera();
+        greenScreen = !greenScreen;
+        btnGreen.classList.toggle('active', greenScreen);
+        lblGreen.textContent = greenScreen ? 'سبز روشن' : 'پرده سبز';
+        updateBgStatusLabel();
+        showToast(greenScreen ? 'پرده سبز فعال شد (آماده CapCut)' : 'حالت ساده فعال شد');
+      });
+
+      btnSound.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        btnSound.classList.toggle('active', soundEnabled);
+        iconSoundOn.classList.toggle('hidden', !soundEnabled);
+        iconSoundOff.classList.toggle('hidden', soundEnabled);
+        showToast(soundEnabled ? 'صدا روشن شد 🔊' : 'صدا قطع شد 🔇');
+      });
+
+      btnRecord.addEventListener('click', toggleRecording);
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('load', () => {
+        resizeCanvas();
+        if (rafId) cancelAnimationFrame(rafId);
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(loop);
+      });
+    })();
+  </script>
+</body>
+</html>
