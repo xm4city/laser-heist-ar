@@ -691,21 +691,22 @@
       <!-- Start Overlay -->
       <div id="startOverlay" class="overlay">
         <div class="modal-card">
-          <span class="badge-chip">⚡ فرار سریع + مخفی‌گاه (Hide &amp; Chase)</span>
+          <span class="badge-chip">☝️ کنترل با انگشت در هوا / صورت • صفر لگ</span>
           <h1 class="title-main" dir="ltr">AR MAZE RUN</h1>
-          <p class="subtitle">سریع فرار کن، تو بوته‌ها قایم شو و به در EXIT برس!</p>
+          <p class="subtitle">با انگشت اشاره در هوا (بدون لمس صفحه) باب‌اسفنجی رو فراری بده!</p>
           <p class="desc">
-            گابلین سبز خیلی سریع دنبالت می‌کنه! با حرکت سریع سرت فرار کن، هر وقت نزدیک شد برو تو <strong>مخفی‌گاه‌های سبز 🌿</strong> قایم شو تا گمت کنه، بعد یهو بزن بیرون و به در قرمز <strong>EXIT</strong> برس!
+            اول تو راه می‌افتی، بعد هیولای سبز از درِ ورودی پشت سرت وارد ماز می‌شه و دنبالت می‌دوه! تو <strong>بوته‌های سبز 🌿</strong> قایم شو تا گمت کنه و به در قرمز <strong>EXIT</strong> برس!
           </p>
 
-          <div class="opt-label">چیدمان فیلم‌برداری و کنترل:</div>
+          <div class="opt-label">چیدمان فیلم‌برداری و روش کنترل:</div>
           <div class="opt-group" id="layoutGroup">
             <button class="opt-btn selected" data-layout="faceTop">چهره بالا + ماز پایین 🎬</button>
             <button class="opt-btn" data-layout="fullAR">ماز روی کل دوربین 🧱</button>
           </div>
           <div class="opt-group" id="controlGroup">
-            <button class="opt-btn selected" data-ctrl="face">حرکت سر / صورت 🎯</button>
-            <button class="opt-btn" data-ctrl="swipe">لمسی / Swipe 👆</button>
+            <button class="opt-btn selected" data-ctrl="finger">انگشت در هوا ☝️</button>
+            <button class="opt-btn" data-ctrl="face">حرکت سر 🎯</button>
+            <button class="opt-btn" data-ctrl="swipe">لمسی 👆</button>
           </div>
 
           <div class="opt-label">حساسیت صورت و سرعت بازی:</div>
@@ -844,7 +845,7 @@
         const rect = stage.getBoundingClientRect();
         W = Math.max(280, Math.round(rect.width));
         H = Math.max(460, Math.round(rect.height));
-        dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        dpr = Math.min(window.devicePixelRatio || 1, 1.15);
         canvas.width = Math.round(W * dpr);
         canvas.height = Math.round(H * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -918,6 +919,7 @@
         calibrate: () => playTone(560, 'sine', 0.1, 0.1, 860),
         hide: () => playTone(320, 'sine', 0.12, 0.12, 180),
         confused: () => { playTone(380, 'triangle', 0.08, 0.1, 520); },
+        spawn: () => { playTone(160, 'sawtooth', 0.22, 0.14, 340); },
         win: () => {
           [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.16, 0.16), i * 75));
         },
@@ -940,7 +942,7 @@
       // =========================================================================
       let cameraActive = false;
       let greenScreen = false;
-      let controlMode = 'face';
+      let controlMode = 'finger'; // 'finger' | 'face' | 'swipe'
       let sensPreset = 'normal';
       let facingMode = 'user';
       let cameraZoomMode = 'cover'; // 'cover' | 'contain'
@@ -950,7 +952,8 @@
       function updateBgLabel() {
         if (cameraActive) {
           const camTxt = facingMode === 'user' ? 'سلفی زنده' : 'دوربین عقب';
-          bgModeLabel.textContent = (face.enabled ? '🎯 صورت • ' : '') + camTxt;
+          const modeTag = controlMode === 'finger' ? '☝️ انگشت • ' : (controlMode === 'face' ? '🎯 صورت • ' : '');
+          bgModeLabel.textContent = modeTag + camTxt;
         } else if (greenScreen) {
           bgModeLabel.textContent = 'پرده سبز (CapCut)';
         } else {
@@ -1013,7 +1016,10 @@
           lblGreen.textContent = 'پرده سبز';
           updateBgLabel();
 
-          if (face.enabled) {
+          if (controlMode === 'finger') {
+            calibrateFaceNow(false);
+            initHandLandmarker();
+          } else if (controlMode === 'face') {
             calibrateFaceNow(false);
             initFaceLandmarker();
           }
@@ -1053,6 +1059,25 @@
         ready: false,
         failed: false,
         landmarker: null,
+        faceDelegate: 'GPU',
+        faceErrCount: 0,
+        // HandLandmarker for touchless Air Index-Finger control!
+        handLoading: false,
+        handReady: false,
+        handFailed: false,
+        handLandmarker: null,
+        handDelegate: 'GPU',
+        handErrCount: 0,
+        handLostMs: 0,
+        fingerScreenX: -1,
+        fingerScreenY: -1,
+        anchorScreenX: -1,
+        anchorScreenY: -1,
+        baseFX: 0.5,
+        baseFY: 0.5,
+        calibSumFX: 0,
+        calibSumFY: 0,
+
         detected: false,
         needsCalibrate: true,
         calibCount: 0,
@@ -1064,6 +1089,7 @@
         smoothPitch: 0,
         lastVideoTime: -1,
         lastDetectMs: 0,
+        lastTsMs: 0,
         intentDR: 0,
         intentDC: 0,
         calibrateFlash: 0
@@ -1075,61 +1101,113 @@
         return { yawTh: 0.080, downTh: 0.042, upTh: 0.026 };
       }
 
-      async function initFaceLandmarker() {
-        if (face.ready || face.loading || face.failed) return;
+      let cachedVision = null;
+      let cachedFileset = null;
+      async function getVisionFileset() {
+        if (!cachedVision) {
+          cachedVision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
+        }
+        if (!cachedFileset) {
+          cachedFileset = await cachedVision.FilesetResolver.forVisionTasks(
+            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
+          );
+        }
+        return { vision: cachedVision, fileset: cachedFileset };
+      }
+
+      async function initHandLandmarker(forceCpu) {
+        if (face.handLoading) return;
+        if (!forceCpu && (face.handReady || face.handFailed)) return;
+        if (forceCpu && face.handDelegate === 'CPU' && face.handReady) return;
+        face.handLoading = true;
+        face.handReady = false;
+        face.handErrCount = 0;
+        if (face.handLandmarker && typeof face.handLandmarker.close === 'function') {
+          try { face.handLandmarker.close(); } catch (e) {}
+          face.handLandmarker = null;
+        }
+        faceRadar.classList.remove('hidden');
+        faceRadar.classList.add('searching');
+        radarDir.textContent = 'LOADING';
+        radarSub.textContent = 'Finger AI...';
+
+        const delegates = forceCpu ? ['CPU'] : ['GPU', 'CPU'];
+        for (const del of delegates) {
+          try {
+            const { vision, fileset } = await getVisionFileset();
+            face.handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+              baseOptions: {
+                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+                delegate: del
+              },
+              runningMode: 'VIDEO',
+              numHands: 1,
+              minHandDetectionConfidence: 0.3,
+              minHandPresenceConfidence: 0.3,
+              minTrackingConfidence: 0.3
+            });
+            face.handDelegate = del;
+            face.handReady = true;
+            face.handLoading = false;
+            face.handFailed = false;
+            calibrateFaceNow(false);
+            radarDir.textContent = 'FINGER';
+            radarSub.textContent = 'انگشت اشاره بالا';
+            if (!forceCpu) showToast('ردیاب انگشت اشاره در هوا آماده شد ☝️');
+            return;
+          } catch (err) {}
+        }
+        face.handLoading = false;
+        face.handFailed = true;
+        showToast('ردیاب انگشت بارگذاری نشد؛ با حرکت سر یا لمس بازی کنید');
+      }
+
+      async function initFaceLandmarker(forceCpu) {
+        if (face.loading) return;
+        if (!forceCpu && (face.ready || face.failed)) return;
+        if (forceCpu && face.faceDelegate === 'CPU' && face.ready) return;
         face.loading = true;
+        face.ready = false;
+        face.faceErrCount = 0;
+        if (face.landmarker && typeof face.landmarker.close === 'function') {
+          try { face.landmarker.close(); } catch (e) {}
+          face.landmarker = null;
+        }
         faceRadar.classList.remove('hidden');
         faceRadar.classList.add('searching');
         radarDir.textContent = 'LOADING';
         radarSub.textContent = 'Face AI...';
 
-        try {
-          const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
-          const filesetResolver = await vision.FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
-          );
-          face.landmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
-            baseOptions: {
-              modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-              delegate: 'GPU'
-            },
-            runningMode: 'VIDEO',
-            numFaces: 1,
-            minFaceDetectionConfidence: 0.45,
-            minFacePresenceConfidence: 0.45,
-            minTrackingConfidence: 0.45
-          });
-          face.ready = true;
-          face.loading = false;
-          calibrateFaceNow(false);
-          radarDir.textContent = 'READY';
-          radarSub.textContent = 'Tap to center';
-          showToast('ردیاب ۴ جهته صورت آماده شد 🎯');
-        } catch (err) {
+        const delegates = forceCpu ? ['CPU'] : ['GPU', 'CPU'];
+        for (const del of delegates) {
           try {
-            const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
-            const filesetResolver = await vision.FilesetResolver.forVisionTasks(
-              'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
-            );
-            face.landmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
+            const { vision, fileset } = await getVisionFileset();
+            face.landmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
               baseOptions: {
                 modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-                delegate: 'CPU'
+                delegate: del
               },
               runningMode: 'VIDEO',
-              numFaces: 1
+              numFaces: 1,
+              minFaceDetectionConfidence: 0.35,
+              minFacePresenceConfidence: 0.35,
+              minTrackingConfidence: 0.35
             });
+            face.faceDelegate = del;
             face.ready = true;
             face.loading = false;
+            face.failed = false;
             calibrateFaceNow(false);
-            showToast('ردیاب صورت آماده شد 🎯');
-          } catch (err2) {
-            face.loading = false;
-            face.failed = true;
-            faceRadar.classList.add('hidden');
-            showToast('با Swipe یا کلیدهای جهت‌نما بازی کنید');
-          }
+            radarDir.textContent = 'READY';
+            radarSub.textContent = 'Tap to center';
+            if (!forceCpu) showToast('ردیاب ۴ جهته صورت آماده شد 🎯');
+            return;
+          } catch (err) {}
         }
+        face.loading = false;
+        face.failed = true;
+        faceRadar.classList.add('hidden');
+        showToast('با Swipe یا کلیدهای جهت‌نما بازی کنید');
       }
 
       function calibrateFaceNow(withFeedback) {
@@ -1137,30 +1215,156 @@
         face.calibCount = 0;
         face.calibSumYaw = 0;
         face.calibSumPitch = 0;
+        face.calibSumFX = 0;
+        face.calibSumFY = 0;
         face.intentDR = 0;
         face.intentDC = 0;
         face.calibrateFlash = 1.0;
         if (withFeedback) {
           sfx.calibrate();
-          showToast('مرکز صورت تنظیم شد 🎯');
+          showToast(controlMode === 'finger' ? 'مرکز انگشت تنظیم شد ☝️' : 'مرکز صورت تنظیم شد 🎯');
         }
       }
 
       function processFaceTracking(nowMs) {
-        if (!face.enabled || !cameraActive || !face.ready || !face.landmarker) return;
-        if (video.readyState < 2 || video.videoWidth === 0) return;
+        if (controlMode === 'swipe' || !cameraActive) return;
+        if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return;
 
-        // Fast ~24 Hz inference (42ms) for instant head-flick response at 60 FPS!
-        if (nowMs - face.lastDetectMs < 42) return;
+        // Clean 55ms (~18 Hz) directly on native video (zero-copy GPU texture, true portrait aspect ratio!)
+        if (nowMs - face.lastDetectMs < 55) return;
         if (video.currentTime === face.lastVideoTime) return;
 
         face.lastDetectMs = nowMs;
         face.lastVideoTime = video.currentTime;
+        const tsMs = Math.max(face.lastTsMs + 1, Math.floor(nowMs));
+        face.lastTsMs = tsMs;
 
+        // MODE A: TOUCHLESS AIR INDEX-FINGER TRACKING (Direct video + Elastic Mid-Air Joystick!)
+        if (controlMode === 'finger') {
+          if (!face.handReady || !face.handLandmarker) return;
+          let hRes = null;
+          try {
+            hRes = face.handLandmarker.detectForVideo(video, tsMs);
+            face.handErrCount = 0;
+          } catch (e) {
+            face.handErrCount += 1;
+            if (face.handErrCount >= 2 && face.handDelegate === 'GPU') {
+              initHandLandmarker(true);
+            }
+            return;
+          }
+          if (!hRes || !hRes.landmarks || hRes.landmarks.length === 0) {
+            face.detected = false;
+            face.fingerScreenX = -1;
+            face.fingerScreenY = -1;
+            face.anchorScreenX = -1;
+            face.anchorScreenY = -1;
+            face.intentDR = 0;
+            face.intentDC = 0;
+            if (face.handLostMs === 0) face.handLostMs = nowMs;
+            if (nowMs - face.handLostMs > 450) {
+              face.needsCalibrate = true;
+              face.calibCount = 0;
+              face.calibSumFX = 0;
+              face.calibSumFY = 0;
+            }
+            if (inputSource === 'face') { inputDR = 0; inputDC = 0; }
+            faceRadar.classList.remove('hidden');
+            faceRadar.classList.add('searching');
+            radarDir.textContent = 'NO HAND';
+            radarSub.textContent = 'دست و انگشت جلو دوربین';
+            return;
+          }
+          face.handLostMs = 0;
+
+          const tip = hRes.landmarks[0][8]; // Landmark 8 = Index Finger Tip!
+          const mx = facingMode === 'user' ? (1 - tip.x) : tip.x;
+          const my = tip.y;
+
+          // Map normalized tip & anchor to screen coordinates for live mid-air joystick visual
+          const vw = video.videoWidth || 480;
+          const vh = video.videoHeight || 640;
+          const scale = cameraZoomMode === 'contain' ? Math.min(W / vw, H / vh) : Math.max(W / vw, H / vh);
+          const dw = vw * scale, dh = vh * scale;
+          const dxOff = (W - dw) * 0.5, dyOff = (H - dh) * 0.5;
+          face.fingerScreenX = dxOff + mx * dw;
+          face.fingerScreenY = dyOff + my * dh;
+
+          if (face.needsCalibrate) {
+            face.calibSumFX += mx;
+            face.calibSumFY += my;
+            face.calibCount += 1;
+            face.baseFX = face.calibSumFX / face.calibCount;
+            face.baseFY = face.calibSumFY / face.calibCount;
+            face.anchorScreenX = dxOff + face.baseFX * dw;
+            face.anchorScreenY = dyOff + face.baseFY * dh;
+            face.smoothYaw = 0;
+            face.smoothPitch = 0;
+            if (face.calibCount >= 2) face.needsCalibrate = false;
+            face.detected = true;
+            faceRadar.classList.remove('hidden', 'searching');
+            radarDir.textContent = 'LOCKED';
+            radarSub.textContent = 'انگشت رو تکون بده';
+            return;
+          }
+
+          const fTh = sensPreset === 'high' ? 0.036 : (sensPreset === 'soft' ? 0.068 : 0.050);
+
+          // Elastic trailing anchor: you can reverse direction INSTANTLY anywhere in the frame!
+          let fdx = mx - face.baseFX;
+          let fdy = my - face.baseFY;
+          const fDist = Math.hypot(fdx, fdy);
+          const maxAnchorR = fTh * 2.15;
+          if (fDist > maxAnchorR) {
+            const pull = (fDist - maxAnchorR) / fDist;
+            face.baseFX += fdx * pull;
+            face.baseFY += fdy * pull;
+            fdx = mx - face.baseFX;
+            fdy = my - face.baseFY;
+          }
+          face.anchorScreenX = dxOff + face.baseFX * dw;
+          face.anchorScreenY = dyOff + face.baseFY * dh;
+
+          face.smoothYaw += (fdx - face.smoothYaw) * 0.72;
+          face.smoothPitch += (fdy - face.smoothPitch) * 0.72;
+
+          face.detected = true;
+          faceRadar.classList.remove('hidden', 'searching');
+          radarDot.style.left = (50 + Math.max(-1, Math.min(1, face.smoothYaw / (fTh * 1.5))) * 36) + '%';
+          radarDot.style.top = (50 + Math.max(-1, Math.min(1, face.smoothPitch / (fTh * 1.5))) * 36) + '%';
+
+          let dr = 0, dc = 0, dirName = 'CENTER';
+          if (Math.abs(face.smoothYaw) >= fTh || Math.abs(face.smoothPitch) >= fTh) {
+            if (Math.abs(face.smoothYaw) > Math.abs(face.smoothPitch) * 1.05) {
+              dc = face.smoothYaw > 0 ? 1 : -1;
+              dirName = dc > 0 ? '▶ RIGHT' : '◀ LEFT';
+            } else {
+              dr = face.smoothPitch > 0 ? 1 : -1;
+              dirName = dr > 0 ? '▼ DOWN' : '▲ UP';
+            }
+          }
+
+          face.intentDR = dr;
+          face.intentDC = dc;
+          radarDir.textContent = dirName;
+          radarSub.textContent = dirName === 'CENTER' ? '☝️ آماده' : '☝️ Finger';
+
+          if (dr !== 0 || dc !== 0) setManualInput(dr, dc, true);
+          else if (inputSource === 'face') { inputDR = 0; inputDC = 0; }
+          return;
+        }
+
+        // MODE B: FACE / HEAD TRACKING (Direct undistorted video + GPU->CPU auto-fallback!)
+        if (!face.ready || !face.landmarker) return;
         let res = null;
         try {
-          res = face.landmarker.detectForVideo(video, nowMs);
+          res = face.landmarker.detectForVideo(video, tsMs);
+          face.faceErrCount = 0;
         } catch (e) {
+          face.faceErrCount += 1;
+          if (face.faceErrCount >= 2 && face.faceDelegate === 'GPU') {
+            initFaceLandmarker(true);
+          }
           return;
         }
 
@@ -1168,6 +1372,7 @@
           face.detected = false;
           face.intentDR = 0;
           face.intentDC = 0;
+          if (inputSource === 'face') { inputDR = 0; inputDC = 0; }
           faceRadar.classList.remove('hidden');
           faceRadar.classList.add('searching');
           radarDir.textContent = 'NO FACE';
@@ -1446,6 +1651,34 @@
         return cur;
       }
 
+      function hasLineOfSight(r1, c1, r2, c2) {
+        if (r1 === r2) {
+          const step = c2 > c1 ? 1 : -1;
+          for (let c = c1; c !== c2; c += step) {
+            if (!canMove(r1, c, 0, step)) return false;
+          }
+          return true;
+        }
+        if (c1 === c2) {
+          const step = r2 > r1 ? 1 : -1;
+          for (let r = r1; r !== r2; r += step) {
+            if (!canMove(r, c1, step, 0)) return false;
+          }
+          return true;
+        }
+        return false;
+      }
+
+      function pickWanderCell(g) {
+        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]].filter(([dr, dc]) => canMove(g.r, g.c, dr, dc));
+        if (dirs.length === 0) return [g.r, g.c];
+        // Avoid instant U-turn unless at a dead end so monster smoothly roams corridors!
+        const nonBack = dirs.filter(([dr, dc]) => !(g.r + dr === g.prevR && g.c + dc === g.prevC));
+        const pool = nonBack.length > 0 ? nonBack : dirs;
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        return [g.r + pick[0], g.c + pick[1]];
+      }
+
       function cellCenter(r, c) {
         return {
           x: mazeBox.x + (c + 0.5) * mazeBox.cellW,
@@ -1499,10 +1732,15 @@
           swoosh: []
         },
         goblin: {
-          r: 2, c: COLS - 1,
+          r: ROWS - 1, c: 0,
+          prevR: ROWS - 1, prevC: 0,
           x: 0, y: 0,
-          nextR: 2, nextC: COLS - 1,
-          speed: 158,
+          nextR: ROWS - 1, nextC: 0,
+          speed: 105,
+          spawnDelay: 2.6,
+          entered: false,
+          alerted: false,
+          chompTimer: 0,
           confused: 0,
           active: false
         },
@@ -1541,17 +1779,24 @@
         state.player.hideTimer = 0;
         state.player.hideCooldown = 0;
         state.player.turbo = 0;
-        state.player.baseSpeed = speedPreset === 'fast' ? 310 : 270;
+        state.player.baseSpeed = speedPreset === 'fast' ? 250 : 215;
         state.player.swoosh.length = 0;
 
-        state.goblin.r = Math.min(ROWS - 4, 2 + (lvl % 2));
-        state.goblin.c = COLS - 1;
-        state.goblin.nextR = state.goblin.r;
-        state.goblin.nextC = state.goblin.c;
+        // Monster enters from bottom-left portal BEHIND SpongeBob after a 2.6s head start and roams naturally!
+        state.goblin.r = ROWS - 1;
+        state.goblin.c = 0;
+        state.goblin.prevR = ROWS - 1;
+        state.goblin.prevC = 0;
+        state.goblin.nextR = ROWS - 1;
+        state.goblin.nextC = 0;
+        state.goblin.spawnDelay = Math.max(1.8, 2.6 - (lvl - 1) * 0.12);
+        state.goblin.entered = false;
+        state.goblin.alerted = false;
+        state.goblin.chompTimer = 0;
         state.goblin.confused = 0;
         state.goblin.active = false;
-        const baseG = speedPreset === 'fast' ? 198 : 168;
-        state.goblin.speed = Math.min(235, baseG + (lvl - 1) * 12);
+        const baseG = speedPreset === 'fast' ? 132 : 104;
+        state.goblin.speed = Math.min(158, baseG + (lvl - 1) * 8);
 
         // Scatter 3 Hiding Bushes + 5 shiny coins + 1 Turbo Bolt power-up!
         state.hideSpots = [];
@@ -1854,12 +2099,15 @@
           }
           if (state.countdown <= 0) {
             state.status = 'playing';
-            state.goblin.active = true;
-            const next = getNextChaseCell(state.goblin.r, state.goblin.c, state.player.r, state.player.c);
-            if (next) { state.goblin.nextR = next[0]; state.goblin.nextC = next[1]; }
+            state.goblin.active = false;
+            state.goblin.entered = false;
             sfx.tick(true);
           }
           return;
+        }
+
+        if (state.goblin.chompTimer > 0) {
+          state.goblin.chompTimer = Math.max(0, state.goblin.chompTimer - dt);
         }
 
         if (state.status !== 'playing') return;
@@ -1876,12 +2124,36 @@
         updatePlayerContinuous(dt);
         if (state.status !== 'playing') return;
 
-        // Fast Green Goblin Chaser (loses track & wanders with "?" while SpongeBob is HIDDEN!)
+        // Dramatic Monster Entrance from behind after head start!
         const g = state.goblin;
         const p = state.player;
+        if (!g.entered) {
+          g.spawnDelay -= dt;
+          if (g.spawnDelay <= 0) {
+            g.entered = true;
+            g.active = true;
+            const sp = cellCenter(ROWS - 1, 0);
+            g.r = ROWS - 1;
+            g.c = 0;
+            g.prevR = ROWS - 1;
+            g.prevC = 0;
+            g.x = sp.x;
+            g.y = sp.y;
+            const firstStep = pickWanderCell(g);
+            g.nextR = firstStep[0];
+            g.nextC = firstStep[1];
+            sfx.spawn();
+            spawnBurst(sp.x, sp.y, ['#22c55e', '#a855f7', '#fde047'], 18);
+            addPopup(sp.x + 14, sp.y - 16, 'هیولا وارد شد! 🐸', '#f43f5e');
+          }
+          return;
+        }
+
         if (g.confused > 0) g.confused = Math.max(0, g.confused - dt);
 
-        const gSpeed = p.turbo > 0 ? g.speed * 0.35 : (p.hidden ? g.speed * 0.72 : g.speed);
+        const gSpeed = p.turbo > 0
+          ? g.speed * 0.35
+          : (p.hidden ? g.speed * 0.78 : (g.alerted ? g.speed * 1.06 : g.speed * 0.88));
         const tgt = cellCenter(g.nextR, g.nextC);
         const dx = tgt.x - g.x;
         const dy = tgt.y - g.y;
@@ -1891,19 +2163,31 @@
         if (dist <= step) {
           g.x = tgt.x;
           g.y = tgt.y;
+          const oldR = g.r, oldC = g.c;
           g.r = g.nextR;
           g.c = g.nextC;
+          g.prevR = oldR;
+          g.prevC = oldC;
+
           if (p.hidden) {
-            // Pick a random open neighbor away from player (Goblin lost you!)
-            const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]].filter(([dr, dc]) => canMove(g.r, g.c, dr, dc));
-            if (dirs.length > 0) {
-              const pick = dirs[Math.floor(Math.random() * dirs.length)];
-              g.nextR = g.r + pick[0];
-              g.nextC = g.c + pick[1];
-            }
+            g.alerted = false;
+            const wp = pickWanderCell(g);
+            g.nextR = wp[0];
+            g.nextC = wp[1];
           } else {
-            const next = getNextChaseCell(g.r, g.c, p.r, p.c);
-            if (next) { g.nextR = next[0]; g.nextC = next[1]; }
+            const manhattan = Math.abs(g.r - p.r) + Math.abs(g.c - p.c);
+            const seesPlayer = hasLineOfSight(g.r, g.c, p.r, p.c);
+            // Roam & patrol naturally; only chase closely when spotting you or nearby, with occasional playful detours!
+            const shouldChase = seesPlayer || (manhattan <= 3 && Math.random() < 0.72) || (manhattan > 3 && Math.random() < 0.28);
+            g.alerted = seesPlayer || manhattan <= 2;
+            if (shouldChase) {
+              const next = getNextChaseCell(g.r, g.c, p.r, p.c);
+              if (next) { g.nextR = next[0]; g.nextC = next[1]; }
+            } else {
+              const wp = pickWanderCell(g);
+              g.nextR = wp[0];
+              g.nextC = wp[1];
+            }
           }
         } else {
           g.x += (dx / dist) * step;
@@ -1911,18 +2195,21 @@
         }
 
         const playerDist = Math.hypot(p.x - g.x, p.y - g.y);
-        const dangerRange = Math.min(mazeBox.cellW, mazeBox.cellH) * 2.6;
+        const dangerRange = Math.min(mazeBox.cellW, mazeBox.cellH) * 2.5;
         state.dangerLevel = (p.turbo > 0 || p.hidden) ? 0 : Math.max(0, 1 - playerDist / dangerRange);
 
-        if (p.turbo <= 0 && !p.hidden && playerDist < Math.min(mazeBox.cellW, mazeBox.cellH) * 0.44) {
+        if (p.turbo <= 0 && !p.hidden && playerDist < Math.min(mazeBox.cellW, mazeBox.cellH) * 0.42) {
           state.status = 'fail';
-          state.shake = 15;
+          state.shake = 16;
+          g.chompTimer = 0.65;
           sfx.fail();
           endTitle.textContent = 'FAIL!';
-          endTitle.style.color = '#f43f5e';
-          endSub.textContent = 'گابلین سبز گرفتت! دوباره تلاش کن';
+          endTitle.style.color = '#a855f7';
+          endSub.textContent = 'هیولای سبز قورتت داد! دوباره تلاش کن';
           btnNextOrRetry.textContent = '🔄 تلاش مجدد';
-          endOverlay.classList.remove('hidden');
+          setTimeout(() => {
+            if (state.status === 'fail') endOverlay.classList.remove('hidden');
+          }, 520);
         }
       }
 
@@ -2269,156 +2556,155 @@
       function drawSpongeCharacter(t) {
         const p = state.player;
         if (p.hidden) return; // Peeking eyes are drawn inside the bush!
-        const runPhase = p.moving ? Math.sin(t * (p.turbo > 0 ? 34 : 24)) : Math.sin(t * 5) * 0.2;
-        const bob = Math.abs(runPhase) * 3;
+        // Hide briefly right as the frog chomps down on FAIL!
+        if (state.status === 'fail' && state.goblin.chompTimer < 0.35) return;
+
+        const runPhase = p.moving ? Math.sin(t * (p.turbo > 0 ? 32 : 22)) : Math.sin(t * 5) * 0.25;
+        const bob = Math.abs(runPhase) * 1.8;
         const x = p.x;
         const y = p.y - bob;
 
-        // Swoosh / Rainbow Turbo trail
+        // Swoosh / Turbo trail
         if (p.swoosh.length > 1) {
-          ctx.strokeStyle = p.turbo > 0 ? 'rgba(56, 189, 248, 0.85)' : 'rgba(255, 255, 255, 0.72)';
+          ctx.strokeStyle = p.turbo > 0 ? 'rgba(56, 189, 248, 0.85)' : 'rgba(255, 240, 100, 0.65)';
           ctx.lineWidth = p.turbo > 0 ? 5.5 : 3.2;
           ctx.lineCap = 'round';
           ctx.beginPath();
           for (let i = 0; i < p.swoosh.length; i++) {
             const pt = p.swoosh[i];
-            if (i === 0) ctx.moveTo(pt.x, pt.y + 6);
-            else ctx.lineTo(pt.x, pt.y + 6);
+            if (i === 0) ctx.moveTo(pt.x, pt.y + 4);
+            else ctx.lineTo(pt.x, pt.y + 4);
           }
           ctx.stroke();
         }
 
-        const charScale = Math.max(0.62, Math.min(1.0, Math.min(mazeBox.cellW, mazeBox.cellH) / 48));
+        const tileSize = Math.max(24, Math.min(mazeBox.cellW, mazeBox.cellH) * 0.78);
+        const charScale = tileSize / 34;
+
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(charScale, charScale);
 
-        // Slight dynamic lean into turns!
         if (p.moving && p.dirC !== 0) {
-          ctx.rotate(p.dirC * 0.08);
+          ctx.rotate(p.dirC * 0.05);
         }
 
         // Turbo aura ring
         if (p.turbo > 0) {
           ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 3;
+          ctx.lineWidth = 2.6;
           ctx.beginPath();
-          ctx.arc(0, 0, 22 + Math.sin(t * 20) * 2, 0, Math.PI * 2);
+          ctx.roundRect(-20, -20, 40, 40, 6);
           ctx.stroke();
         }
 
-        // Shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        // Crisp drop shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+        ctx.fillRect(-15, -14, 33, 33);
+
+        // Iconic Square Yellow SpongeBob Face Tile (matches viral Runaway Sponge video!)
+        ctx.fillStyle = p.turbo > 0 ? '#fef08a' : '#ffe629';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(-17, -17, 34, 34);
+        ctx.strokeRect(-17, -17, 34, 34);
+
+        // Subtle warm shading along bottom/right edge
+        ctx.fillStyle = 'rgba(217, 169, 0, 0.25)';
+        ctx.fillRect(-16, 12, 32, 4);
+
+        // Classic olive-yellow sponge pores in corners
+        ctx.fillStyle = '#c5b012';
         ctx.beginPath();
-        ctx.ellipse(0, 19, 13, 4.5, 0, 0, Math.PI * 2);
+        ctx.arc(-12.5, -12.5, 2.3, 0, Math.PI * 2);
+        ctx.arc(12.8, -11.8, 2.0, 0, Math.PI * 2);
+        ctx.arc(-13.2, 11.5, 1.9, 0, Math.PI * 2);
+        ctx.arc(12.2, 12.2, 2.4, 0, Math.PI * 2);
+        ctx.arc(13.5, 2.5, 1.4, 0, Math.PI * 2);
         ctx.fill();
 
-        // Running legs & shoes
-        ctx.strokeStyle = '#111';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(-5, 11);
-        ctx.lineTo(-7 - runPhase * 6, 18);
-        ctx.moveTo(5, 11);
-        ctx.lineTo(7 + runPhase * 6, 18);
-        ctx.stroke();
-        ctx.fillStyle = '#111';
-        ctx.beginPath();
-        ctx.arc(-8 - runPhase * 6, 18, 3, 0, Math.PI * 2);
-        ctx.arc(8 + runPhase * 6, 18, 3, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Arms
-        ctx.beginPath();
-        ctx.moveTo(-14, 1);
-        ctx.lineTo(-20, -4 + runPhase * 5);
-        ctx.moveTo(14, 1);
-        ctx.lineTo(20, -4 - runPhase * 5);
-        ctx.stroke();
-
-        // Sponge Body
-        const bw = 28, bh = 28;
-        ctx.fillStyle = p.turbo > 0 ? '#fef08a' : '#fde047';
-        ctx.strokeStyle = '#111';
-        ctx.lineWidth = 2.4;
-        ctx.fillRect(-bw * 0.5, -bh * 0.5 - 3, bw, bh * 0.76);
-        ctx.strokeRect(-bw * 0.5, -bh * 0.5 - 3, bw, bh * 0.76);
-
-        // Shirt, pants, red tie
+        // Big expressive white eyes (wide & intense like the video!)
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-bw * 0.5, 4, bw, 4.5);
-        ctx.strokeRect(-bw * 0.5, 4, bw, 4.5);
-        ctx.fillStyle = '#92400e';
-        ctx.fillRect(-bw * 0.5, 8.5, bw, 5.5);
-        ctx.strokeRect(-bw * 0.5, 8.5, bw, 5.5);
-        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(-2.5, 4);
-        ctx.lineTo(2.5, 4);
-        ctx.lineTo(0, 10.5);
+        ctx.arc(-5.6, -4.5, 6.2, 0, Math.PI * 2);
+        ctx.arc(5.6, -4.5, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Sky-blue irises + focused black pupils following movement direction
+        const lx = p.dirC * 1.4;
+        const ly = p.dirR * 1.2;
+        ctx.fillStyle = '#22a7f0';
+        ctx.beginPath();
+        ctx.arc(-5.6 + lx, -4.5 + ly, 2.8, 0, Math.PI * 2);
+        ctx.arc(5.6 + lx, -4.5 + ly, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.arc(-5.6 + lx, -4.5 + ly, 1.35, 0, Math.PI * 2);
+        ctx.arc(5.6 + lx, -4.5 + ly, 1.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sharp furrowed angry V-eyebrows angled inward (exact match to screenshot!)
+        ctx.fillStyle = '#ffe629';
+        ctx.beginPath();
+        ctx.moveTo(-13, -12.5);
+        ctx.lineTo(0, -6.5);
+        ctx.lineTo(13, -12.5);
+        ctx.lineTo(13, -15.5);
+        ctx.lineTo(-13, -15.5);
         ctx.closePath();
         ctx.fill();
 
-        // Pores
-        ctx.fillStyle = '#ca8a04';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.3;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(-10, -12, 2, 0, Math.PI * 2);
-        ctx.arc(10, -11, 1.8, 0, Math.PI * 2);
-        ctx.arc(-10, 0, 1.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(-12.2, -11.5);
+        ctx.lineTo(-1.2, -6.8);
+        ctx.moveTo(12.2, -11.5);
+        ctx.lineTo(1.2, -6.8);
+        ctx.stroke();
 
-        // Expressive Eyes (widen in panic when Goblin is close!)
-        const eyeR = state.dangerLevel > 0.35 ? 5.4 : 4.7;
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#111';
+        // Classic curved yellow nose poking out between eyes
+        ctx.fillStyle = '#ffe629';
+        ctx.strokeStyle = '#111111';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(-5.2, -7.5, eyeR, 0, Math.PI * 2);
-        ctx.arc(5.2, -7.5, eyeR, 0, Math.PI * 2);
+        ctx.ellipse(0, -0.5, 2.5, 3.2, 0.15, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        const lx = p.dirC * 1.5;
-        const ly = p.dirR * 1.5;
-        ctx.fillStyle = '#0ea5e9';
+        // Grumpy downturned frown line + two iconic big white buck teeth!
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(-5.2 + lx, -7.5 + ly, 2.3, 0, Math.PI * 2);
-        ctx.arc(5.2 + lx, -7.5 + ly, 2.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#111';
-        ctx.beginPath();
-        ctx.arc(-5.2 + lx, -7.5 + ly, 1.1, 0, Math.PI * 2);
-        ctx.arc(5.2 + lx, -7.5 + ly, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Mouth + Buck teeth
-        ctx.fillStyle = '#991b1b';
-        ctx.beginPath();
-        ctx.ellipse(0, 0.2, 5.5, state.dangerLevel > 0.35 ? 3.8 : 2.8, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(-9.5, 6.2);
+        ctx.quadraticCurveTo(0, 2.2, 9.5, 6.2);
         ctx.stroke();
+
+        // Two big square buck teeth hanging from the frown
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-3.2, -2, 2.8, 3);
-        ctx.fillRect(0.4, -2, 2.8, 3);
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-5.2, 4.4, 4.2, 5.2);
+        ctx.strokeRect(-5.2, 4.4, 4.2, 5.2);
+        ctx.fillRect(1.0, 4.4, 4.2, 5.2);
+        ctx.strokeRect(1.0, 4.4, 4.2, 5.2);
 
-        // Sweat drop
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.arc(16, -15 + Math.sin(t * 16) * 2.5, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Live glowing head-direction pointer arrow around SpongeBob
+        // Live glowing direction arrow around SpongeBob when steering with finger/face
         if (face.enabled && face.detected && (face.intentDR !== 0 || face.intentDC !== 0)) {
           ctx.save();
-          ctx.translate(face.intentDC * 25, face.intentDR * 25);
+          ctx.translate(face.intentDC * 23, face.intentDR * 23);
           ctx.rotate(Math.atan2(face.intentDR, face.intentDC));
           ctx.fillStyle = '#fde047';
           ctx.strokeStyle = '#111';
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.moveTo(8, 0);
-          ctx.lineTo(-4, -6);
-          ctx.lineTo(-4, 6);
+          ctx.moveTo(7, 0);
+          ctx.lineTo(-4, -5.5);
+          ctx.lineTo(-4, 5.5);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
@@ -2430,74 +2716,171 @@
 
       function drawGoblin(t) {
         const g = state.goblin;
+        if (!g.entered) return;
         const scared = state.player.turbo > 0;
-        const run = Math.sin(t * (scared ? 10 : 28));
+        const chomping = g.chompTimer > 0;
+        const wobble = Math.sin(t * (scared ? 10 : 18)) * 1.4;
         const x = g.x;
-        const y = g.y - Math.abs(run) * 2.5;
-        const gScale = Math.max(0.62, Math.min(1.0, Math.min(mazeBox.cellW, mazeBox.cellH) / 48));
+        const y = g.y - Math.abs(wobble);
+
+        const tileSize = Math.max(24, Math.min(mazeBox.cellW, mazeBox.cellH) * 0.78);
+        const gScale = tileSize / 34;
 
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(gScale, gScale);
 
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.beginPath();
-        ctx.ellipse(0, 16, 11, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
+        // Drop shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.fillRect(-15, -14, 33, 33);
 
-        ctx.strokeStyle = '#111';
+        // Iconic Square Green Frog Monster Tile (Pepe-style with crisp red border like the video!)
+        const skinMain = scared ? '#60a5fa' : '#4a9e2f';
+        const skinDark = scared ? '#2563eb' : '#2e6b1b';
+        const skinLight = scared ? '#93c5fd' : '#6cc24a';
+
+        ctx.fillStyle = skinMain;
+        ctx.strokeStyle = scared ? '#38bdf8' : '#b91c1c';
         ctx.lineWidth = 2.4;
+        ctx.fillRect(-17, -17, 34, 34);
+        ctx.strokeRect(-17, -17, 34, 34);
+
+        // Inner dark outline for crisp meme-sticker look
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(-15.5, -15.5, 31, 31);
+
+        // Bulging frog brow ridges on top
+        ctx.fillStyle = skinLight;
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(-4, 9);
-        ctx.lineTo(-6 - run * 5, 16);
-        ctx.moveTo(4, 9);
-        ctx.lineTo(6 + run * 5, 16);
+        ctx.ellipse(-6.5, -10.5, 7.2, 4.6, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(6.5, -10.5, 7.2, 4.6, 0.1, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
 
-        const bodyColor = scared ? '#60a5fa' : '#22c55e';
-        ctx.fillStyle = bodyColor;
-        ctx.strokeStyle = '#111';
-        ctx.lineWidth = 2;
+        // Heavy hooded squinting frog eyes (exact creepy smug look from screenshots!)
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.moveTo(-11, -6); ctx.lineTo(-20, -11); ctx.lineTo(-11, 0); ctx.closePath();
-        ctx.fill(); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(11, -6); ctx.lineTo(20, -11); ctx.lineTo(11, 0); ctx.closePath();
-        ctx.fill(); ctx.stroke();
+        ctx.ellipse(-6.5, -7.8, 5.8, 3.0, 0, 0, Math.PI * 2);
+        ctx.ellipse(6.5, -7.8, 5.8, 3.0, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
 
-        ctx.fillStyle = bodyColor;
-        ctx.fillRect(-12, -12, 24, 22);
-        ctx.strokeRect(-12, -12, 24, 22);
-
-        ctx.fillStyle = '#fff';
+        // Intense dark frog pupils
+        ctx.fillStyle = (g.alerted && !scared) ? '#991b1b' : '#111111';
         ctx.beginPath();
-        ctx.arc(-4.5, -4, 3.6, 0, Math.PI * 2);
-        ctx.arc(4.5, -4, 3.6, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
-        ctx.fillStyle = state.dangerLevel > 0.4 && !scared ? '#ef4444' : '#111';
-        ctx.beginPath();
-        ctx.arc(-4.5, -4, 1.7, 0, Math.PI * 2);
-        ctx.arc(4.5, -4, 1.7, 0, Math.PI * 2);
+        ctx.arc(-6.0, -7.8, 2.2, 0, Math.PI * 2);
+        ctx.arc(6.0, -7.8, 2.2, 0, Math.PI * 2);
         ctx.fill();
 
+        // Heavy upper eyelids drooping over eyes
+        ctx.fillStyle = skinMain;
         ctx.beginPath();
-        ctx.moveTo(-9, -9); ctx.lineTo(-2, -6.5);
-        ctx.moveTo(9, -9); ctx.lineTo(2, -6.5);
+        ctx.moveTo(-12.5, -9.5);
+        ctx.quadraticCurveTo(-6.5, -8.0, -0.5, -9.5);
+        ctx.lineTo(-0.5, -12.5);
+        ctx.lineTo(-12.5, -12.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(0.5, -9.5);
+        ctx.quadraticCurveTo(6.5, -8.0, 12.5, -9.5);
+        ctx.lineTo(12.5, -12.5);
+        ctx.lineTo(0.5, -12.5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(-12.5, -9.2); ctx.quadraticCurveTo(-6.5, -7.5, -0.6, -9.2);
+        ctx.moveTo(0.6, -9.2); ctx.quadraticCurveTo(6.5, -7.5, 12.5, -9.2);
         ctx.stroke();
 
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-7, 2, 14, 5);
-        ctx.strokeRect(-7, 2, 14, 5);
+        // Cheek creases
+        ctx.strokeStyle = skinDark;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(-11.5, 2, 4, -0.8, 0.9);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(11.5, 2, 4, Math.PI - 0.9, Math.PI + 0.8);
+        ctx.stroke();
 
-        // Big yellow "?" bubble over Goblin's head when SpongeBob hides!
+        // Giant Creepy Wide White-Toothed Grin (or Wide Open Chomp Mouth!)
+        if (chomping) {
+          // Dark open frog mouth + HUGE chomping white teeth biting above (matches 1000214659.jpg!)
+          ctx.fillStyle = '#451a03';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(0, 6.5, 12.5, 6.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Giant chomping bite jaws popping right above the frog!
+          const biteSnap = Math.sin(g.chompTimer * 24) * 3;
+          ctx.save();
+          ctx.translate(0, -24 + biteSnap);
+          ctx.fillStyle = '#7c2d12';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-18, -10, 36, 20, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          for (let tx = -15; tx <= 10; tx += 6) {
+            ctx.fillRect(tx, -8, 5.2, 8);
+            ctx.strokeRect(tx, -8, 5.2, 8);
+            ctx.fillRect(tx, 0.5, 5.2, 7.5);
+            ctx.strokeRect(tx, 0.5, 5.2, 7.5);
+          }
+          ctx.restore();
+        } else {
+          // Classic wide red-lipped creepy frog grin packed with blocky white teeth!
+          ctx.fillStyle = '#991b1b';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(0, 6.2, 13, 6.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Blocky white teeth grid
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(0, 6.2, 11.2, 4.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#222222';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(-11, 6.2); ctx.lineTo(11, 6.2);
+          for (let tx = -7.5; tx <= 7.5; tx += 3.75) {
+            ctx.moveTo(tx, 2.2); ctx.lineTo(tx, 10.2);
+          }
+          ctx.stroke();
+        }
+
+        // Alert "!" when monster spots you, or "?" when wandering/confused!
         if (state.player.hidden || g.confused > 0) {
           ctx.font = '900 18px system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = '#111';
-          ctx.strokeText('?', 0, -18);
+          ctx.strokeText('?', 0, -21);
           ctx.fillStyle = '#fde047';
-          ctx.fillText('?', 0, -18);
+          ctx.fillText('?', 0, -21);
+        } else if (g.alerted && !scared && !chomping) {
+          ctx.font = '900 16px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3.2;
+          ctx.strokeStyle = '#111';
+          ctx.strokeText('!', 0, -21);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillText('!', 0, -21);
         }
 
         ctx.restore();
@@ -2566,6 +2949,21 @@
           ctx.strokeRect(0, 0, W, H);
         }
 
+        // Glowing Monster Entrance Portal at bottom-left before Goblin bursts in!
+        if (state.status === 'playing' && !state.goblin.entered) {
+          const sp = cellCenter(ROWS - 1, 0);
+          const pR = 14 + Math.sin(t * 14) * 3;
+          ctx.save();
+          ctx.fillStyle = 'rgba(168, 85, 247, 0.35)';
+          ctx.strokeStyle = '#c084fc';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, pR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
         // Top cached brick wall + glowing EXIT door
         if (topWallCache) {
           ctx.drawImage(topWallCache, 0, 0, W, topWallCache.height / dpr);
@@ -2626,6 +3024,36 @@
         for (const pt of state.particles) {
           ctx.fillStyle = pt.color;
           ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+        }
+
+        // Sleek glowing live mid-air joystick anchor + tether + Index Finger Tip ring!
+        if (controlMode === 'finger' && face.detected && face.fingerScreenX >= 0) {
+          ctx.save();
+          if (face.anchorScreenX >= 0) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.arc(face.anchorScreenX, face.anchorScreenY, 20, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(face.anchorScreenX, face.anchorScreenY);
+            ctx.lineTo(face.fingerScreenX, face.fingerScreenY);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(face.fingerScreenX, face.fingerScreenY, 13 + Math.sin(t * 10) * 2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.arc(face.fingerScreenX, face.fingerScreenY, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
 
         ctx.restore();
@@ -2720,13 +3148,22 @@
       }
 
       function syncControlModeUI() {
-        face.enabled = (controlMode === 'face');
+        face.enabled = (controlMode !== 'swipe');
         btnFaceToggle.classList.toggle('active', face.enabled);
-        lblFace.textContent = face.enabled ? 'صورت روشن' : 'فقط لمسی';
-        verticalHint.textContent = face.enabled ? '⬅ HEAD TO MOVE ➡' : '⬅ SWIPE TO MOVE ➡';
-        btnStartCam.textContent = face.enabled ? '🤳 شروع با دوربین سلفی و صورت' : '📷 شروع روی دوربین زنده';
-        if (!face.enabled) faceRadar.classList.add('hidden');
-        else if (cameraActive) initFaceLandmarker();
+        lblFace.textContent = controlMode === 'finger' ? 'انگشت ☝️' : (controlMode === 'face' ? 'صورت 🎯' : 'لمسی 👆');
+        verticalHint.textContent = controlMode === 'finger'
+          ? '⬅ FINGER IN AIR ➡'
+          : (controlMode === 'face' ? '⬅ HEAD TO MOVE ➡' : '⬅ SWIPE TO MOVE ➡');
+        btnStartCam.textContent = controlMode === 'finger'
+          ? '☝️ شروع با دوربین و انگشت در هوا'
+          : (controlMode === 'face' ? '🤳 شروع با دوربین سلفی و صورت' : '📷 شروع روی دوربین زنده');
+        if (controlMode === 'swipe') {
+          faceRadar.classList.add('hidden');
+        } else if (cameraActive) {
+          calibrateFaceNow(false);
+          if (controlMode === 'finger') initHandLandmarker();
+          else initFaceLandmarker();
+        }
         updateBgLabel();
       }
 
@@ -2739,7 +3176,7 @@
           document.querySelectorAll('#controlGroup .opt-btn').forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
           controlMode = btn.dataset.ctrl;
-          facingMode = controlMode === 'face' ? 'user' : 'environment';
+          facingMode = controlMode === 'swipe' ? 'environment' : 'user';
           syncControlModeUI();
         });
       });
@@ -2789,12 +3226,14 @@
       });
 
       btnFaceToggle.addEventListener('click', () => {
-        controlMode = face.enabled ? 'swipe' : 'face';
+        controlMode = controlMode === 'finger' ? 'face' : (controlMode === 'face' ? 'swipe' : 'finger');
         document.querySelectorAll('#controlGroup .opt-btn').forEach(b => {
           b.classList.toggle('selected', b.dataset.ctrl === controlMode);
         });
         syncControlModeUI();
-        showToast(face.enabled ? 'کنترل صورت روشن شد 🎯' : 'حالت لمسی فعال شد 👆');
+        const msg = controlMode === 'finger' ? 'کنترل با انگشت در هوا فعال شد ☝️'
+          : (controlMode === 'face' ? 'کنترل با حرکت صورت فعال شد 🎯' : 'حالت لمسی (Swipe) فعال شد 👆');
+        showToast(msg);
       });
 
       btnCalibrate.addEventListener('click', () => calibrateFaceNow(true));
