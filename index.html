@@ -1732,12 +1732,14 @@
           swoosh: []
         },
         goblin: {
-          r: ROWS - 1, c: 0,
-          prevR: ROWS - 1, prevC: 0,
+          r: ROWS - 1, c: 1,
+          prevR: ROWS - 1, prevC: 1,
           x: 0, y: 0,
-          nextR: ROWS - 1, nextC: 0,
-          speed: 105,
-          spawnDelay: 2.6,
+          nextR: ROWS - 1, nextC: 1,
+          lastSeenR: -1, lastSeenC: -1,
+          speed: 142,
+          spawnDelay: 2.0,
+          spawnGrace: 0,
           entered: false,
           alerted: false,
           chompTimer: 0,
@@ -1782,21 +1784,24 @@
         state.player.baseSpeed = speedPreset === 'fast' ? 250 : 215;
         state.player.swoosh.length = 0;
 
-        // Monster enters from bottom-left portal BEHIND SpongeBob after a 2.6s head start and roams naturally!
+        // Monster spawns from the EXACT starting spot of SpongeBob (ROWS - 1, 1) after head start!
         state.goblin.r = ROWS - 1;
-        state.goblin.c = 0;
+        state.goblin.c = 1;
         state.goblin.prevR = ROWS - 1;
-        state.goblin.prevC = 0;
+        state.goblin.prevC = 1;
         state.goblin.nextR = ROWS - 1;
-        state.goblin.nextC = 0;
-        state.goblin.spawnDelay = Math.max(1.8, 2.6 - (lvl - 1) * 0.12);
+        state.goblin.nextC = 1;
+        state.goblin.lastSeenR = -1;
+        state.goblin.lastSeenC = -1;
+        state.goblin.spawnDelay = Math.max(1.4, 2.0 - (lvl - 1) * 0.12);
+        state.goblin.spawnGrace = 0;
         state.goblin.entered = false;
         state.goblin.alerted = false;
         state.goblin.chompTimer = 0;
         state.goblin.confused = 0;
         state.goblin.active = false;
-        const baseG = speedPreset === 'fast' ? 132 : 104;
-        state.goblin.speed = Math.min(158, baseG + (lvl - 1) * 8);
+        const baseG = speedPreset === 'fast' ? 170 : 142;
+        state.goblin.speed = Math.min(195, baseG + (lvl - 1) * 10);
 
         // Scatter 3 Hiding Bushes + 5 shiny coins + 1 Turbo Bolt power-up!
         state.hideSpots = [];
@@ -2124,36 +2129,39 @@
         updatePlayerContinuous(dt);
         if (state.status !== 'playing') return;
 
-        // Dramatic Monster Entrance from behind after head start!
+        // Dramatic Monster Entrance from SpongeBob's EXACT starting tile after head start!
         const g = state.goblin;
         const p = state.player;
         if (!g.entered) {
           g.spawnDelay -= dt;
-          if (g.spawnDelay <= 0) {
+          // Wait until timer expires (and give a tiny extra beat if player hasn't stepped off start cell yet)
+          if (g.spawnDelay <= 0 && (p.r !== ROWS - 1 || p.c !== 1 || g.spawnDelay <= -0.9)) {
             g.entered = true;
             g.active = true;
-            const sp = cellCenter(ROWS - 1, 0);
+            g.spawnGrace = 0.55;
+            const sp = cellCenter(ROWS - 1, 1);
             g.r = ROWS - 1;
-            g.c = 0;
+            g.c = 1;
             g.prevR = ROWS - 1;
-            g.prevC = 0;
+            g.prevC = 1;
             g.x = sp.x;
             g.y = sp.y;
-            const firstStep = pickWanderCell(g);
+            const firstStep = getNextChaseCell(g.r, g.c, p.r, p.c) || pickWanderCell(g);
             g.nextR = firstStep[0];
             g.nextC = firstStep[1];
             sfx.spawn();
             spawnBurst(sp.x, sp.y, ['#22c55e', '#a855f7', '#fde047'], 18);
-            addPopup(sp.x + 14, sp.y - 16, 'هیولا وارد شد! 🐸', '#f43f5e');
+            addPopup(sp.x, sp.y - 16, 'هیولا وارد شد! 🐸', '#f43f5e');
           }
           return;
         }
 
+        if (g.spawnGrace > 0) g.spawnGrace = Math.max(0, g.spawnGrace - dt);
         if (g.confused > 0) g.confused = Math.max(0, g.confused - dt);
 
         const gSpeed = p.turbo > 0
           ? g.speed * 0.35
-          : (p.hidden ? g.speed * 0.78 : (g.alerted ? g.speed * 1.06 : g.speed * 0.88));
+          : (p.hidden ? g.speed * 0.82 : (g.alerted ? g.speed * 1.15 : g.speed * 0.96));
         const tgt = cellCenter(g.nextR, g.nextC);
         const dx = tgt.x - g.x;
         const dy = tgt.y - g.y;
@@ -2171,18 +2179,42 @@
 
           if (p.hidden) {
             g.alerted = false;
+            g.lastSeenR = -1;
+            g.lastSeenC = -1;
             const wp = pickWanderCell(g);
             g.nextR = wp[0];
             g.nextC = wp[1];
           } else {
             const manhattan = Math.abs(g.r - p.r) + Math.abs(g.c - p.c);
             const seesPlayer = hasLineOfSight(g.r, g.c, p.r, p.c);
-            // Roam & patrol naturally; only chase closely when spotting you or nearby, with occasional playful detours!
-            const shouldChase = seesPlayer || (manhattan <= 3 && Math.random() < 0.72) || (manhattan > 3 && Math.random() < 0.28);
-            g.alerted = seesPlayer || manhattan <= 2;
-            if (shouldChase) {
-              const next = getNextChaseCell(g.r, g.c, p.r, p.c);
-              if (next) { g.nextR = next[0]; g.nextC = next[1]; }
+            if (seesPlayer || manhattan <= 3) {
+              g.lastSeenR = p.r;
+              g.lastSeenC = p.c;
+            } else if (g.r === g.lastSeenR && g.c === g.lastSeenC) {
+              g.lastSeenR = -1;
+              g.lastSeenC = -1;
+            }
+
+            // Clever hunter AI: roams & flanks naturally, remembers last seen corner, and tries to cut you off!
+            g.alerted = seesPlayer || manhattan <= 3;
+            let chosen = null;
+            if (seesPlayer || (manhattan <= 4 && Math.random() < 0.82)) {
+              // Cleverly try to intercept 1 cell ahead of SpongeBob's path when possible!
+              let targetR = p.r, targetC = p.c;
+              if (manhattan >= 2 && manhattan <= 4 && Math.random() < 0.45 && canMove(p.r, p.c, p.dirR, p.dirC)) {
+                targetR = p.r + p.dirR;
+                targetC = p.c + p.dirC;
+              }
+              chosen = getNextChaseCell(g.r, g.c, targetR, targetC) || getNextChaseCell(g.r, g.c, p.r, p.c);
+            } else if (g.lastSeenR >= 0 && Math.random() < 0.78) {
+              chosen = getNextChaseCell(g.r, g.c, g.lastSeenR, g.lastSeenC);
+            } else if (Math.random() < 0.48) {
+              chosen = getNextChaseCell(g.r, g.c, p.r, p.c);
+            }
+
+            if (chosen) {
+              g.nextR = chosen[0];
+              g.nextC = chosen[1];
             } else {
               const wp = pickWanderCell(g);
               g.nextR = wp[0];
@@ -2198,7 +2230,7 @@
         const dangerRange = Math.min(mazeBox.cellW, mazeBox.cellH) * 2.5;
         state.dangerLevel = (p.turbo > 0 || p.hidden) ? 0 : Math.max(0, 1 - playerDist / dangerRange);
 
-        if (p.turbo <= 0 && !p.hidden && playerDist < Math.min(mazeBox.cellW, mazeBox.cellH) * 0.42) {
+        if (g.spawnGrace <= 0 && p.turbo <= 0 && !p.hidden && playerDist < Math.min(mazeBox.cellW, mazeBox.cellH) * 0.42) {
           state.status = 'fail';
           state.shake = 16;
           g.chompTimer = 0.65;
@@ -2216,70 +2248,79 @@
       // =========================================================================
       // PRE-RENDERED 2.5D BRICK MAZE CACHE (Shaded Cartoon Bricks at 60 FPS!)
       // =========================================================================
-      const WALL_T = 8;
-      const WALL_H = 14;
+      const WALL_T = 12;
+      const WALL_H = 18;
 
       function drawHWallOn(c2d, x1, x2, y) {
         const w = x2 - x1;
         // Soft ground shadow
-        c2d.fillStyle = 'rgba(0, 0, 0, 0.28)';
-        c2d.fillRect(x1 + 2, y + WALL_H + 1, w, 4);
+        c2d.fillStyle = 'rgba(0, 0, 0, 0.30)';
+        c2d.fillRect(x1 + 2, y + WALL_H + 1, w, 5);
 
-        // Front 3D shaded terracotta brick face
+        // Front 3D shaded terracotta brick face (big bold chunky bricks!)
         c2d.fillStyle = '#a8432b';
         c2d.fillRect(x1, y, w, WALL_H);
-        c2d.fillStyle = '#c45338';
-        c2d.fillRect(x1, y, w, WALL_H * 0.48);
+        c2d.fillStyle = '#cb593c';
+        c2d.fillRect(x1, y, w, WALL_H * 0.5);
 
-        // Brick mortar joints
+        // Large chunky brick mortar joints
         c2d.strokeStyle = '#3b1c15';
-        c2d.lineWidth = 1.1;
+        c2d.lineWidth = 1.6;
         c2d.beginPath();
         c2d.moveTo(x1, y + WALL_H * 0.5);
         c2d.lineTo(x2, y + WALL_H * 0.5);
-        for (let bx = x1 + 14; bx < x2 - 4; bx += 16) {
+        for (let bx = x1 + 22; bx < x2 - 4; bx += 24) {
           c2d.moveTo(bx, y);
           c2d.lineTo(bx, y + WALL_H * 0.5);
-          c2d.moveTo(bx - 7, y + WALL_H * 0.5);
-          c2d.lineTo(bx - 7, y + WALL_H);
+          c2d.moveTo(bx - 11, y + WALL_H * 0.5);
+          c2d.lineTo(bx - 11, y + WALL_H);
         }
         c2d.stroke();
 
-        // Sunlit top brick cap
-        c2d.fillStyle = '#e47958';
+        // Sunlit chunky top brick cap with bold brick seams
+        c2d.fillStyle = '#e57b59';
         c2d.fillRect(x1, y - WALL_T * 0.5, w, WALL_T);
-        c2d.fillStyle = 'rgba(255, 235, 210, 0.28)';
-        c2d.fillRect(x1 + 1, y - WALL_T * 0.5 + 1, w - 2, 2);
+        c2d.fillStyle = 'rgba(255, 238, 215, 0.28)';
+        c2d.fillRect(x1 + 1, y - WALL_T * 0.5 + 1, w - 2, 2.5);
+        c2d.strokeStyle = '#4a2117';
+        c2d.lineWidth = 1.4;
+        c2d.beginPath();
+        for (let bx = x1 + 20; bx < x2 - 4; bx += 24) {
+          c2d.moveTo(bx, y - WALL_T * 0.5);
+          c2d.lineTo(bx, y + WALL_T * 0.5);
+        }
+        c2d.stroke();
 
-        // Crisp black cartoon outline
+        // Bold crisp black cartoon outline (like the viral video!)
         c2d.strokeStyle = '#111111';
-        c2d.lineWidth = 1.9;
+        c2d.lineWidth = 2.3;
         c2d.strokeRect(x1, y, w, WALL_H);
         c2d.strokeRect(x1, y - WALL_T * 0.5, w, WALL_T);
       }
 
       function drawVWallOn(c2d, x, y1, y2) {
         const h = y2 - y1;
-        c2d.fillStyle = 'rgba(0, 0, 0, 0.24)';
-        c2d.fillRect(x + WALL_T * 0.5, y1 + 3, 4, h + WALL_H * 0.5);
+        c2d.fillStyle = 'rgba(0, 0, 0, 0.26)';
+        c2d.fillRect(x + WALL_T * 0.5, y1 + 3, 5, h + WALL_H * 0.5);
 
         c2d.fillStyle = '#a8432b';
         c2d.fillRect(x - WALL_T * 0.5, y1, WALL_T, h + WALL_H);
 
-        c2d.fillStyle = '#e47958';
+        c2d.fillStyle = '#e57b59';
         c2d.fillRect(x - WALL_T * 0.5, y1 - WALL_T * 0.5, WALL_T, h + WALL_T * 0.5);
 
+        // Large chunky brick courses along vertical walls
         c2d.strokeStyle = '#3b1c15';
-        c2d.lineWidth = 1.1;
+        c2d.lineWidth = 1.6;
         c2d.beginPath();
-        for (let by = y1 + 12; by < y2; by += 14) {
+        for (let by = y1 + 16; by < y2 + WALL_H - 4; by += 20) {
           c2d.moveTo(x - WALL_T * 0.5, by);
           c2d.lineTo(x + WALL_T * 0.5, by);
         }
         c2d.stroke();
 
         c2d.strokeStyle = '#111111';
-        c2d.lineWidth = 1.9;
+        c2d.lineWidth = 2.3;
         c2d.strokeRect(x - WALL_T * 0.5, y1 - WALL_T * 0.5, WALL_T, h + WALL_H + WALL_T * 0.5);
       }
 
@@ -2292,7 +2333,7 @@
         // Top border strip cache
         topWallCache = document.createElement('canvas');
         topWallCache.width = Math.round(W * dpr);
-        topWallCache.height = Math.round((oy + WALL_H + 16) * dpr);
+        topWallCache.height = Math.round((oy + WALL_H + 22) * dpr);
         const tCtx = topWallCache.getContext('2d');
         tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         for (let c = 0; c < COLS; c++) {
@@ -2304,8 +2345,8 @@
         // Per-row vertical & bottom horizontal caches for instant painter's sorting!
         rowWallCaches = [];
         for (let r = 0; r < ROWS; r++) {
-          const padTop = 10;
-          const stripH = Math.ceil(ch + WALL_H + padTop + 10);
+          const padTop = 14;
+          const stripH = Math.ceil(ch + WALL_H + padTop + 14);
           const vCan = document.createElement('canvas');
           vCan.width = Math.round(W * dpr);
           vCan.height = Math.round(stripH * dpr);
@@ -2949,9 +2990,9 @@
           ctx.strokeRect(0, 0, W, H);
         }
 
-        // Glowing Monster Entrance Portal at bottom-left before Goblin bursts in!
+        // Glowing Monster Entrance Portal at SpongeBob's exact starting cell before monster bursts in!
         if (state.status === 'playing' && !state.goblin.entered) {
-          const sp = cellCenter(ROWS - 1, 0);
+          const sp = cellCenter(ROWS - 1, 1);
           const pR = 14 + Math.sin(t * 14) * 3;
           ctx.save();
           ctx.fillStyle = 'rgba(168, 85, 247, 0.35)';
