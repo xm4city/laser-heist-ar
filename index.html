@@ -5,14 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>AR Maze Run Pro — فیلتر بازی ماز ۲.۵ بعدی با باب‌اسفنجی</title>
+  <title>AR Maze Run Pro — بازی ماز حرکتی با دوربین سلفی</title>
   <style>
     :root {
-      --glass: rgba(14, 17, 26, 0.72);
+      --glass: rgba(12, 15, 24, 0.72);
+      --glass-strong: rgba(14, 18, 30, 0.94);
       --glass-border: rgba(255, 255, 255, 0.18);
       --yellow: #fde047;
       --red: #ef4444;
       --emerald: #34d399;
+      --pink: #e879f9;
     }
 
     * {
@@ -29,7 +31,7 @@
       height: 100%;
       overflow: hidden;
       overscroll-behavior: none;
-      background: #080a0f;
+      background: #07090e;
       color: #fff;
       font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
     }
@@ -40,7 +42,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at 50% 20%, #241b16 0%, #07090e 82%);
+      background: radial-gradient(circle at 50% 20%, #241914 0%, #07090e 82%);
     }
 
     .phone-stage {
@@ -48,7 +50,7 @@
       width: 100%;
       height: 100%;
       max-width: 440px;
-      max-height: 870px;
+      max-height: 880px;
       background: #141210;
       overflow: hidden;
       touch-action: none;
@@ -61,12 +63,12 @@
         border-radius: 30px;
         border: 3px solid rgba(255, 255, 255, 0.16);
         aspect-ratio: 9 / 16;
-        height: min(94vh, 845px);
+        height: min(94vh, 850px);
         width: auto;
       }
     }
 
-    /* Native GPU-composited live camera behind transparent game canvas = 60 FPS zero lag */
+    /* Native GPU-composited live camera behind transparent scrolling maze canvas */
     #cameraVideo {
       position: absolute;
       inset: 0;
@@ -94,10 +96,34 @@
 
     .hidden { display: none !important; }
 
-    /* Clean recording mode hides UI clutter so video looks like native TikTok filter */
-    .phone-stage.is-recording .hide-on-rec {
-      opacity: 0;
-      pointer-events: none;
+    /* Clean recording OR clean film mode hides UI clutter so video looks like native TikTok/Reels filter */
+    .phone-stage.is-recording .hide-on-rec,
+    .phone-stage.clean-film .hide-on-clean {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    /* Tiny floating restore button visible ONLY in Clean Film Mode */
+    .clean-exit-btn {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      right: 10px;
+      z-index: 35;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(12, 15, 24, 0.42);
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 14px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .phone-stage.clean-film .clean-exit-btn {
+      display: flex;
     }
 
     /* Top HUD */
@@ -111,6 +137,7 @@
       align-items: flex-start;
       justify-content: space-between;
       pointer-events: none;
+      transition: opacity 0.18s ease;
     }
 
     .top-left-stack {
@@ -130,9 +157,10 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
+      backdrop-filter: blur(6px);
     }
 
-    /* Sleek Live 4-Way Face Compass Pill */
+    /* Live 4-Way Face Compass Pill */
     .face-radar {
       display: inline-flex;
       align-items: center;
@@ -198,7 +226,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      transition: opacity 0.12s ease;
+      transition: opacity 0.15s ease;
     }
 
     .center-hud.baked-hidden { opacity: 0; }
@@ -208,7 +236,7 @@
       border: 1.5px solid rgba(255, 255, 255, 0.3);
       border-radius: 9999px;
       padding: 3px 14px;
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 900;
       letter-spacing: 0.04em;
       display: inline-flex;
@@ -218,14 +246,14 @@
 
     .score-text {
       margin-top: 3px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 900;
       letter-spacing: 0.03em;
       text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
     }
 
     .lvl-text {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 900;
       color: #fde047;
       text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
@@ -244,40 +272,44 @@
       50% { opacity: 0.2; }
     }
 
-    /* Bold Left Vertical Hint */
+    /* Reference-Video Style Yellow Vertical "Swipe to move" Hint on Left Edge */
     .swipe-vertical {
       position: absolute;
-      left: 4px;
-      top: 56%;
+      left: 6px;
+      top: 62%;
       transform: translateY(-50%);
       z-index: 15;
       pointer-events: none;
       writing-mode: vertical-rl;
       text-orientation: mixed;
-      font-size: 16px;
+      font-size: 19px;
       font-weight: 900;
       color: #fde047;
-      letter-spacing: 0.05em;
-      text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
-      transition: opacity 0.15s ease;
+      letter-spacing: 0.04em;
+      text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 3px 6px rgba(0,0,0,0.7);
+      transition: opacity 0.25s ease;
     }
 
-    /* Minimal TikTok-style Right Floating Toolbar (only 4 core buttons + collapsible drawer!) */
+    .swipe-vertical.faded {
+      opacity: 0;
+    }
+
+    /* Minimal TikTok-style Right Floating Toolbar */
     .side-toolbar {
       position: absolute;
-      right: 6px;
-      top: 56px;
+      right: 7px;
+      top: 54px;
       z-index: 22;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 6px;
-      transition: opacity 0.15s ease;
+      transition: opacity 0.18s ease;
     }
 
     .side-btn {
-      width: 36px;
-      height: 36px;
+      width: 38px;
+      height: 38px;
       border-radius: 50%;
       border: 1px solid rgba(255, 255, 255, 0.24);
       background: var(--glass);
@@ -287,6 +319,7 @@
       justify-content: center;
       cursor: pointer;
       transition: transform 0.12s ease, background 0.15s ease;
+      backdrop-filter: blur(6px);
     }
 
     .side-btn:active { transform: scale(0.9); }
@@ -316,17 +349,19 @@
       gap: 6px;
       padding: 8px 5px;
       border-radius: 22px;
-      background: rgba(12, 15, 24, 0.88);
+      background: rgba(12, 15, 24, 0.9);
       border: 1px solid rgba(255, 255, 255, 0.2);
       margin-top: 2px;
+      max-height: 360px;
+      overflow-y: auto;
     }
 
     .toast {
       position: absolute;
-      top: 88px;
+      top: 86px;
       left: 50%;
       transform: translateX(-50%);
-      z-index: 40;
+      z-index: 45;
       background: rgba(15, 23, 42, 0.94);
       border: 1px solid rgba(255, 255, 255, 0.22);
       border-radius: 16px;
@@ -338,6 +373,7 @@
       text-align: center;
       line-height: 1.45;
       pointer-events: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
 
     .overlay {
@@ -349,12 +385,13 @@
       justify-content: center;
       padding: 14px;
       background: rgba(8, 10, 16, 0.72);
+      backdrop-filter: blur(4px);
     }
 
     .modal-card {
       width: 100%;
-      max-width: 340px;
-      background: rgba(18, 22, 34, 0.96);
+      max-width: 344px;
+      background: var(--glass-strong);
       border: 2px solid rgba(253, 224, 71, 0.5);
       border-radius: 24px;
       padding: 16px;
@@ -401,7 +438,7 @@
     .opt-label {
       font-size: 10px;
       font-weight: 700;
-      color: rgba(255, 255, 255, 0.68);
+      color: rgba(255, 255, 255, 0.7);
       margin-bottom: 4px;
       text-align: right;
     }
@@ -423,6 +460,7 @@
       font-weight: 700;
       font-family: inherit;
       cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
     }
 
     .opt-btn.selected {
@@ -508,6 +546,7 @@
       justify-content: center;
       cursor: pointer;
       pointer-events: auto;
+      transition: opacity 0.18s ease;
     }
 
     .rec-inner {
@@ -560,15 +599,18 @@
       <video id="cameraVideo" autoplay playsinline webkit-playsinline muted></video>
       <canvas id="gameCanvas"></canvas>
 
+      <!-- Tiny Exit Clean-Film-Mode Button -->
+      <button id="btnExitClean" class="clean-exit-btn" title="نمایش دوباره دکمه‌ها" aria-label="نمایش دکمه‌ها">✕</button>
+
       <!-- Top HUD -->
-      <div class="top-bar" dir="ltr">
-        <div class="top-left-stack">
+      <div class="top-bar hide-on-clean" dir="ltr">
+        <div class="top-left-stack hide-on-rec">
           <div class="brand-pill">
             <span>🧽</span>
             <span>AR Maze Run</span>
           </div>
 
-          <div id="faceRadar" class="face-radar hidden hide-on-rec" title="تنظیم سریع مرکز صورت">
+          <div id="faceRadar" class="face-radar hidden" title="تنظیم سریع مرکز صورت">
             <div class="radar-ring">
               <div id="radarDot" class="radar-dot"></div>
             </div>
@@ -589,30 +631,28 @@
         </div>
       </div>
 
-      <!-- Left Vertical Hint -->
-      <div id="verticalHint" class="swipe-vertical hide-on-rec" dir="ltr">⬅ HEAD TO MOVE ➡</div>
+      <!-- Left Vertical Hint (Matches Reference Video) -->
+      <div id="verticalHint" class="swipe-vertical" dir="ltr">Swipe to move</div>
 
-      <!-- Sleek Minimal Right Toolbar (4 main icons + collapsible More drawer) -->
-      <div class="side-toolbar hide-on-rec">
-        <button id="btnCalibrate" class="side-btn warn" title="تنظیم مرکز صورت" aria-label="مرکز صورت">
+      <!-- Minimal Right Floating Toolbar -->
+      <div class="side-toolbar hide-on-rec hide-on-clean">
+        <button id="btnCleanFilm" class="side-btn warn" title="حالت فیلم‌برداری تمیز (مخفی‌کردن دکمه‌ها)" aria-label="حالت فیلم‌برداری">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="8"></circle>
-            <circle cx="12" cy="12" r="2.5"></circle>
-            <line x1="12" y1="2" x2="12" y2="5"></line>
-            <line x1="12" y1="19" x2="12" y2="22"></line>
-            <line x1="2" y1="12" x2="5" y2="12"></line>
-            <line x1="19" y1="12" x2="22" y2="12"></line>
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
           </svg>
         </button>
-        <span class="side-label">مرکز 🎯</span>
+        <span class="side-label">فیلم تمیز 🎬</span>
 
-        <button id="btnLayout" class="side-btn active" title="چیدمان فیلم‌برداری" aria-label="چیدمان">
+        <button id="btnZoom" class="side-btn active" title="بزرگنمایی ماز (نمای حرکتی)" aria-label="بزرگنمایی">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-            <line x1="3" y1="10" x2="21" y2="10"></line>
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            <line x1="11" y1="8" x2="11" y2="14"></line>
+            <line x1="8" y1="11" x2="14" y2="11"></line>
           </svg>
         </button>
-        <span id="lblLayout" class="side-label">چهره بالا</span>
+        <span id="lblZoom" class="side-label">دوربین نزدیک</span>
 
         <button id="btnFlip" class="side-btn" title="تغییر دوربین سلفی/عقب" aria-label="سلفی یا عقب">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -634,7 +674,7 @@
         <span class="side-label">بیشتر</span>
 
         <div id="moreDrawer" class="more-drawer hidden">
-          <button id="btnFaceToggle" class="side-btn active" title="کنترل با حرکت صورت" aria-label="کنترل صورت">
+          <button id="btnFaceToggle" class="side-btn" title="کنترل با حرکت صورت" aria-label="کنترل صورت">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9"></circle>
               <path d="M9 10h.01"></path>
@@ -642,17 +682,24 @@
               <path d="M9 15c1.5 1.2 4.5 1.2 6 0"></path>
             </svg>
           </button>
-          <span id="lblFace" class="side-label">صورت روشن</span>
+          <span id="lblFace" class="side-label">لمسی</span>
 
-          <button id="btnFrame" class="side-btn" title="تغییر کادر دوربین" aria-label="کادر دوربین">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M15 3h6v6"></path>
-              <path d="M9 21H3v-6"></path>
-              <path d="M21 3l-7 7"></path>
-              <path d="M3 21l7-7"></path>
+          <button id="btnCalibrate" class="side-btn" title="تنظیم مرکز صورت" aria-label="مرکز صورت">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="8"></circle>
+              <circle cx="12" cy="12" r="2.5"></circle>
+              <line x1="12" y1="2" x2="12" y2="5"></line>
+              <line x1="12" y1="19" x2="12" y2="22"></line>
             </svg>
           </button>
-          <span id="lblFrame" class="side-label">تمام‌صفحه</span>
+          <span class="side-label">مرکز صورت</span>
+
+          <button id="btnExtras" class="side-btn active" title="سکه و توربو / سبک ساده مثل ویدیو مرجع" aria-label="آیتم‌ها">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </svg>
+          </button>
+          <span id="lblExtras" class="side-label">کلاسیک خالص</span>
 
           <button id="btnCamera" class="side-btn" title="روشن/خاموش دوربین" aria-label="دوربین">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -691,48 +738,44 @@
       <!-- Start Overlay -->
       <div id="startOverlay" class="overlay">
         <div class="modal-card">
-          <span class="badge-chip">☝️ کنترل با انگشت در هوا / صورت • صفر لگ</span>
+          <span class="badge-chip">🎬 دوربین دنبال‌کننده ماز (مثل ویدیو مرجع)</span>
           <h1 class="title-main" dir="ltr">AR MAZE RUN</h1>
-          <p class="subtitle">با انگشت اشاره در هوا (بدون لمس صفحه) باب‌اسفنجی رو فراری بده!</p>
+          <p class="subtitle">ماز همراه با باب‌اسفنجی جلو میره — کل مسیر لو نمیره!</p>
           <p class="desc">
-            اول تو راه می‌افتی، بعد هیولای سبز از درِ ورودی پشت سرت وارد ماز می‌شه و دنبالت می‌دوه! تو <strong>بوته‌های سبز 🌿</strong> قایم شو تا گمت کنه و به در قرمز <strong>EXIT</strong> برس!
+            با هر حرکتت، ماز آجری بزرگ روی دوربین سلفی همراه باب‌اسفنجی حرکت می‌کنه تا فقط مسیر جلوت رو ببینی! از گابلین سبز فرار کن و خودت رو به <strong>در قرمز EXIT</strong> برسون.
           </p>
 
-          <div class="opt-label">چیدمان فیلم‌برداری و روش کنترل:</div>
-          <div class="opt-group" id="layoutGroup">
-            <button class="opt-btn selected" data-layout="faceTop">چهره بالا + ماز پایین 🎬</button>
-            <button class="opt-btn" data-layout="fullAR">ماز روی کل دوربین 🧱</button>
-          </div>
+          <div class="opt-label">روش کنترل:</div>
           <div class="opt-group" id="controlGroup">
-            <button class="opt-btn selected" data-ctrl="finger">انگشت در هوا ☝️</button>
-            <button class="opt-btn" data-ctrl="face">حرکت سر 🎯</button>
-            <button class="opt-btn" data-ctrl="swipe">لمسی 👆</button>
+            <button class="opt-btn selected" data-ctrl="swipe">سوایپ سریع (مثل ویدیو) 👆</button>
+            <button class="opt-btn" data-ctrl="face">حرکت سر / صورت 🎯</button>
           </div>
 
-          <div class="opt-label">حساسیت صورت و سرعت بازی:</div>
-          <div class="opt-group" id="sensGroup">
-            <button class="opt-btn" data-sens="soft">نرم</button>
-            <button class="opt-btn selected" data-sens="normal">متعادل</button>
-            <button class="opt-btn" data-sens="high">سریع ⚡</button>
+          <div class="opt-label">سبک بازی و آیتم‌ها:</div>
+          <div class="opt-group" id="styleGroup">
+            <button class="opt-btn selected" data-style="pure">کلاسیک خالص (مرجع) 🧱</button>
+            <button class="opt-btn" data-style="arcade">آرکید (سکه + توربو) ⚡</button>
           </div>
 
+          <div class="opt-label">سرعت تعقیب و گریز:</div>
           <div class="opt-group" id="speedGroup">
-            <button class="opt-btn selected" data-speed="normal">سرعت عادی</button>
-            <button class="opt-btn" data-speed="fast">چالش سریع 🔥</button>
+            <button class="opt-btn selected" data-speed="normal">سرعت استاندارد</button>
+            <button class="opt-btn" data-speed="fast">سریع و هیجانی 🔥</button>
           </div>
 
-          <button id="btnStartCam" class="btn-primary">🤳 شروع با دوربین سلفی و صورت</button>
+          <button id="btnStartCam" class="btn-primary">🤳 شروع با دوربین سلفی زنده</button>
           <button id="btnStartPlain" class="btn-secondary">شروع بدون دوربین (تست سریع)</button>
         </div>
       </div>
 
-      <!-- Win / Fail Overlay -->
+      <!-- Win / Fail Overlay (English Viral Recording Ready) -->
       <div id="endOverlay" class="overlay hidden">
-        <div class="modal-card" style="max-width:305px;">
-          <h2 id="endTitle" class="title-main" dir="ltr" style="font-size:32px;">YOU WIN! 🎉</h2>
-          <p id="endSub" class="desc" style="font-size:13px; margin-bottom:14px;">آفرین! به در EXIT رسیدی!</p>
-          <button id="btnNextOrRetry" class="btn-primary">▶ مرحله بعدی</button>
-          <button id="btnMenu" class="btn-secondary">منوی اصلی</button>
+        <div class="modal-card" dir="ltr" style="max-width:310px;">
+          <span id="endBadge" class="badge-chip">🔥 LEVEL 1 COMPLETE</span>
+          <h2 id="endTitle" class="title-main" style="font-size:36px; letter-spacing:0.02em;">ESCAPED! 🎉</h2>
+          <p id="endSub" class="desc" style="font-size:13px; margin-bottom:14px;">You outran Pepe and hit the EXIT!</p>
+          <button id="btnNextOrRetry" class="btn-primary">▶ NEXT LEVEL</button>
+          <button id="btnMenu" class="btn-secondary">MAIN MENU</button>
         </div>
       </div>
 
@@ -748,16 +791,16 @@
 
       <!-- Bottom Bar -->
       <div class="bottom-bar" dir="ltr">
-        <div class="audio-tag hide-on-rec">
-          <div>♫ AR Maze Sound</div>
+        <div class="audio-tag hide-on-rec hide-on-clean">
+          <div>♫ AR Maze Run</div>
           <div id="bgModeLabel" style="color:#fde047;">@ar_maze_run</div>
         </div>
 
-        <button id="btnRecord" class="rec-outer" title="ضبط ویدیو تمیز تیک‌تاکی (REC)" aria-label="ضبط ویدیو">
+        <button id="btnRecord" class="rec-outer hide-on-clean" title="ضبط ویدیو تمیز (REC)" aria-label="ضبط ویدیو">
           <div class="rec-inner"></div>
         </button>
 
-        <div class="dpad hide-on-rec">
+        <div class="dpad hide-on-rec hide-on-clean">
           <div></div>
           <button id="padUp" class="dpad-btn" aria-label="بالا">▲</button>
           <div></div>
@@ -791,8 +834,8 @@
       const lblCamera = document.getElementById('lblCamera');
       const lblGreen = document.getElementById('lblGreen');
       const lblFace = document.getElementById('lblFace');
-      const lblLayout = document.getElementById('lblLayout');
-      const lblFrame = document.getElementById('lblFrame');
+      const lblZoom = document.getElementById('lblZoom');
+      const lblExtras = document.getElementById('lblExtras');
       const toastEl = document.getElementById('toast');
 
       const faceRadar = document.getElementById('faceRadar');
@@ -802,6 +845,7 @@
 
       const startOverlay = document.getElementById('startOverlay');
       const endOverlay = document.getElementById('endOverlay');
+      const endBadge = document.getElementById('endBadge');
       const endTitle = document.getElementById('endTitle');
       const endSub = document.getElementById('endSub');
 
@@ -816,12 +860,14 @@
       const btnMenu = document.getElementById('btnMenu');
       const btnMore = document.getElementById('btnMore');
       const moreDrawer = document.getElementById('moreDrawer');
+      const btnCleanFilm = document.getElementById('btnCleanFilm');
+      const btnExitClean = document.getElementById('btnExitClean');
+      const btnZoom = document.getElementById('btnZoom');
       const btnCamera = document.getElementById('btnCamera');
       const btnFlip = document.getElementById('btnFlip');
-      const btnLayout = document.getElementById('btnLayout');
-      const btnFrame = document.getElementById('btnFrame');
       const btnFaceToggle = document.getElementById('btnFaceToggle');
       const btnCalibrate = document.getElementById('btnCalibrate');
+      const btnExtras = document.getElementById('btnExtras');
       const btnGreen = document.getElementById('btnGreen');
       const btnSound = document.getElementById('btnSound');
       const btnRecord = document.getElementById('btnRecord');
@@ -829,46 +875,75 @@
       const iconSoundOff = document.getElementById('iconSoundOff');
 
       // =========================================================================
-      // LAYOUT & PER-ROW OFFSCREEN BRICK CACHE (Zero-Lag 60 FPS!)
+      // SAFE CANVAS ROUNDED RECT HELPER (iOS Safari / WebView Safe)
+      // =========================================================================
+      function drawRoundedRect(c2d, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        c2d.beginPath();
+        c2d.moveTo(x + rad, y);
+        c2d.lineTo(x + w - rad, y);
+        c2d.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c2d.lineTo(x + w, y + h - rad);
+        c2d.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c2d.lineTo(x + rad, y + h);
+        c2d.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c2d.lineTo(x, y + rad);
+        c2d.quadraticCurveTo(x, y, x + rad, y);
+        c2d.closePath();
+      }
+
+      // =========================================================================
+      // VIEWPORT, TILE-WORLD & DYNAMIC CAMERA FOLLOW
       // =========================================================================
       let W = 390, H = 693, dpr = 1;
-      let layoutMode = 'faceTop'; // 'faceTop' | 'fullAR'
-      const COLS = 6;
-      const ROWS = 8;
-      const mazeBox = { x: 34, y: 230, w: 312, h: 356, cellW: 52, cellH: 44.5 };
-
-      let topWallCache = null;
-      let rowWallCaches = [];
+      let zoomMode = 'close'; // 'close' (reference video ~5.6 tiles wide) | 'medium' (~7.5 tiles wide)
+      let tileSize = 68;
+      let worldWallCanvas = null;
       let wallCacheDirty = true;
+
+      // Grid dimensions: Odd numbers so walls & corridors are solid equal-sized tiles!
+      // 13 cols x 19 rows = HUGE scrolling maze (about 2.3x screen width & 1.9x screen height!)
+      let GRID_COLS = 13;
+      let GRID_ROWS = 19;
+      let grid = []; // 1 = solid brick wall tile, 0 = transparent walkable corridor
+
+      // Smooth camera in world tile coordinates (follows SpongeBob!)
+      const cam = {
+        x: 1.5, // in tile units
+        y: 1.5,
+        initialized: false
+      };
+
+      function computeTileSize() {
+        const visibleTilesAcross = zoomMode === 'close' ? 5.65 : 7.4;
+        tileSize = Math.max(40, Math.round(W / visibleTilesAcross));
+      }
 
       function updateLayout() {
         const rect = stage.getBoundingClientRect();
         W = Math.max(280, Math.round(rect.width));
         H = Math.max(460, Math.round(rect.height));
-        dpr = Math.min(window.devicePixelRatio || 1, 1.15);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = Math.round(W * dpr);
         canvas.height = Math.round(H * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        const padLeft = Math.max(32, Math.round(W * 0.085));
-        const padRight = Math.max(46, Math.round(W * 0.125));
-        const topY = layoutMode === 'faceTop' ? Math.round(H * 0.34) : 96;
-        const botY = 104;
-        mazeBox.w = W - padLeft - padRight;
-        mazeBox.h = Math.max(255, H - topY - botY);
-        mazeBox.x = padLeft;
-        mazeBox.y = topY;
-        mazeBox.cellW = mazeBox.w / COLS;
-        mazeBox.cellH = mazeBox.h / ROWS;
-        wallCacheDirty = true;
-
-        if (state.status !== 'idle') {
-          syncPositionsToGrid();
+        const prevTile = tileSize;
+        computeTileSize();
+        if (prevTile !== tileSize) {
+          wallCacheDirty = true;
         }
       }
 
+      function worldToScreen(wx, wy) {
+        return {
+          x: (wx - cam.x) * tileSize + W * 0.5,
+          y: (wy - cam.y) * tileSize + H * 0.5
+        };
+      }
+
       // =========================================================================
-      // WEB AUDIO API SYNTHESIZED SFX (Combo Pitches, Turbo, Win, Tension)
+      // WEB AUDIO API SYNTHESIZED SFX (Zero External Audio Files!)
       // =========================================================================
       let audioCtx = null;
       let audioDest = null;
@@ -899,7 +974,7 @@
           const gain = audioCtx.createGain();
           osc.type = type || 'sine';
           osc.frequency.setValueAtTime(freq, now);
-          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(25, slideTo), now + dur);
           gain.gain.setValueAtTime(vol || 0.12, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
           osc.connect(gain);
@@ -911,26 +986,24 @@
       }
 
       const sfx = {
-        tick: (high) => playTone(high ? 880 : 440, 'triangle', 0.09, 0.14, high ? 1100 : 420),
-        coin: (combo) => playTone(580 + Math.min(combo, 8) * 70, 'triangle', 0.11, 0.14, 980 + Math.min(combo, 8) * 80),
+        tick: (high) => playTone(high ? 880 : 440, 'triangle', 0.09, 0.14, high ? 1120 : 410),
+        whoosh: () => playTone(260, 'sine', 0.07, 0.07, 520),
+        coin: (combo) => playTone(580 + Math.min(combo, 8) * 65, 'triangle', 0.11, 0.13, 980 + Math.min(combo, 8) * 75),
         turbo: () => {
-          [440, 587, 784, 1174].forEach((f, i) => setTimeout(() => playTone(f, 'sine', 0.12, 0.15), i * 45));
+          [440, 587, 784, 1174].forEach((f, i) => setTimeout(() => playTone(f, 'sine', 0.11, 0.14), i * 42));
         },
         calibrate: () => playTone(560, 'sine', 0.1, 0.1, 860),
-        hide: () => playTone(320, 'sine', 0.12, 0.12, 180),
-        confused: () => { playTone(380, 'triangle', 0.08, 0.1, 520); },
-        spawn: () => { playTone(160, 'sawtooth', 0.22, 0.14, 340); },
         win: () => {
-          [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.16, 0.16), i * 75));
+          [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.16, 0.15), i * 72));
         },
         fail: () => {
-          playTone(250, 'sawtooth', 0.18, 0.16, 110);
-          setTimeout(() => playTone(150, 'sawtooth', 0.34, 0.16, 55), 140);
+          playTone(260, 'sawtooth', 0.18, 0.16, 110);
+          setTimeout(() => playTone(155, 'sawtooth', 0.34, 0.16, 52), 140);
         }
       };
 
       let toastTimer = null;
-      function showToast(msg, duration = 2400) {
+      function showToast(msg, duration = 2300) {
         toastEl.textContent = msg;
         toastEl.classList.remove('hidden');
         if (toastTimer) clearTimeout(toastTimer);
@@ -938,34 +1011,27 @@
       }
 
       // =========================================================================
-      // GPU CAMERA (Fast 640x480 native portrait on mobile = Zero Lag!)
+      // LIVE SELFIE / REAR CAMERA (Zero-Lag GPU Composited)
       // =========================================================================
       let cameraActive = false;
       let greenScreen = false;
-      let controlMode = 'finger'; // 'finger' | 'face' | 'swipe'
-      let sensPreset = 'normal';
+      let controlMode = 'swipe'; // 'swipe' | 'face'
+      let styleMode = 'pure';    // 'pure' (like reference video) | 'arcade' (coins + turbo)
+      let speedPreset = 'normal';
       let facingMode = 'user';
-      let cameraZoomMode = 'cover'; // 'cover' | 'contain'
       let mediaStream = null;
       let cameraBusy = false;
+      let startBusy = false;
 
       function updateBgLabel() {
         if (cameraActive) {
           const camTxt = facingMode === 'user' ? 'سلفی زنده' : 'دوربین عقب';
-          const modeTag = controlMode === 'finger' ? '☝️ انگشت • ' : (controlMode === 'face' ? '🎯 صورت • ' : '');
-          bgModeLabel.textContent = modeTag + camTxt;
+          bgModeLabel.textContent = (face.enabled ? '🎯 صورت • ' : '') + camTxt;
         } else if (greenScreen) {
           bgModeLabel.textContent = 'پرده سبز (CapCut)';
         } else {
           bgModeLabel.textContent = '@ar_maze_run';
         }
-      }
-
-      function updateFrameButtonUI() {
-        video.classList.toggle('fit-contain', cameraZoomMode === 'contain');
-        lblFrame.textContent = cameraZoomMode === 'contain' ? 'بدون کراپ' : 'تمام‌صفحه';
-        btnFrame.classList.toggle('active', cameraZoomMode === 'contain');
-        updateBgLabel();
       }
 
       async function startCamera() {
@@ -982,6 +1048,7 @@
           }
           let stream = null;
           const attempts = [
+            { facingMode: { ideal: facingMode }, width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } },
             { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
             { facingMode: { ideal: facingMode } }
           ];
@@ -992,16 +1059,6 @@
             } catch (e) {}
           }
           if (!stream) throw new Error('No camera');
-
-          const vTrack = stream.getVideoTracks()[0];
-          if (vTrack && typeof vTrack.getCapabilities === 'function') {
-            try {
-              const caps = vTrack.getCapabilities();
-              if (caps && caps.zoom && typeof caps.zoom.min === 'number') {
-                await vTrack.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
-              }
-            } catch (e) {}
-          }
 
           mediaStream = stream;
           video.srcObject = mediaStream;
@@ -1016,10 +1073,7 @@
           lblGreen.textContent = 'پرده سبز';
           updateBgLabel();
 
-          if (controlMode === 'finger') {
-            calibrateFaceNow(false);
-            initHandLandmarker();
-          } else if (controlMode === 'face') {
+          if (face.enabled) {
             calibrateFaceNow(false);
             initFaceLandmarker();
           }
@@ -1029,7 +1083,7 @@
           return true;
         } catch (e) {
           cameraBusy = false;
-          showToast('اجازه دوربین داده نشد. اگر در تلگرام هستید، از منوی بالا «Open in Chrome / Safari» را بزنید.', 6500);
+          showToast('اجازه دوربین داده نشد؛ بدون دوربین هم می‌توانید بازی کنید. اگر در تلگرام هستید، از منوی بالا «Open in Chrome / Safari» را بزنید.', 6500);
           return false;
         }
       }
@@ -1050,34 +1104,14 @@
       }
 
       // =========================================================================
-      // CLEAN, ZERO-MISFIRE 4-WAY FACE JOYSTICK (MediaPipe Face Landmarker)
-      // Pure roll-invariant position hysteresis -> continuous joystick vector!
+      // OPTIONAL 4-WAY FACE TRACKING (MediaPipe Face Landmarker)
       // =========================================================================
       const face = {
-        enabled: true,
+        enabled: false,
         loading: false,
         ready: false,
         failed: false,
         landmarker: null,
-        faceDelegate: 'GPU',
-        faceErrCount: 0,
-        // HandLandmarker for touchless Air Index-Finger control!
-        handLoading: false,
-        handReady: false,
-        handFailed: false,
-        handLandmarker: null,
-        handDelegate: 'GPU',
-        handErrCount: 0,
-        handLostMs: 0,
-        fingerScreenX: -1,
-        fingerScreenY: -1,
-        anchorScreenX: -1,
-        anchorScreenY: -1,
-        baseFX: 0.5,
-        baseFY: 0.5,
-        calibSumFX: 0,
-        calibSumFY: 0,
-
         detected: false,
         needsCalibrate: true,
         calibCount: 0,
@@ -1089,125 +1123,58 @@
         smoothPitch: 0,
         lastVideoTime: -1,
         lastDetectMs: 0,
-        lastTsMs: 0,
         intentDR: 0,
         intentDC: 0,
         calibrateFlash: 0
       };
 
-      function getSensConfig() {
-        if (sensPreset === 'soft') return { yawTh: 0.105, downTh: 0.052, upTh: 0.033 };
-        if (sensPreset === 'high') return { yawTh: 0.060, downTh: 0.032, upTh: 0.020 };
-        return { yawTh: 0.080, downTh: 0.042, upTh: 0.026 };
-      }
-
-      let cachedVision = null;
-      let cachedFileset = null;
-      async function getVisionFileset() {
-        if (!cachedVision) {
-          cachedVision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
-        }
-        if (!cachedFileset) {
-          cachedFileset = await cachedVision.FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
-          );
-        }
-        return { vision: cachedVision, fileset: cachedFileset };
-      }
-
-      async function initHandLandmarker(forceCpu) {
-        if (face.handLoading) return;
-        if (!forceCpu && (face.handReady || face.handFailed)) return;
-        if (forceCpu && face.handDelegate === 'CPU' && face.handReady) return;
-        face.handLoading = true;
-        face.handReady = false;
-        face.handErrCount = 0;
-        if (face.handLandmarker && typeof face.handLandmarker.close === 'function') {
-          try { face.handLandmarker.close(); } catch (e) {}
-          face.handLandmarker = null;
-        }
-        faceRadar.classList.remove('hidden');
-        faceRadar.classList.add('searching');
-        radarDir.textContent = 'LOADING';
-        radarSub.textContent = 'Finger AI...';
-
-        const delegates = forceCpu ? ['CPU'] : ['GPU', 'CPU'];
-        for (const del of delegates) {
-          try {
-            const { vision, fileset } = await getVisionFileset();
-            face.handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
-              baseOptions: {
-                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-                delegate: del
-              },
-              runningMode: 'VIDEO',
-              numHands: 1,
-              minHandDetectionConfidence: 0.3,
-              minHandPresenceConfidence: 0.3,
-              minTrackingConfidence: 0.3
-            });
-            face.handDelegate = del;
-            face.handReady = true;
-            face.handLoading = false;
-            face.handFailed = false;
-            calibrateFaceNow(false);
-            radarDir.textContent = 'FINGER';
-            radarSub.textContent = 'انگشت اشاره بالا';
-            if (!forceCpu) showToast('ردیاب انگشت اشاره در هوا آماده شد ☝️');
-            return;
-          } catch (err) {}
-        }
-        face.handLoading = false;
-        face.handFailed = true;
-        showToast('ردیاب انگشت بارگذاری نشد؛ با حرکت سر یا لمس بازی کنید');
-      }
-
-      async function initFaceLandmarker(forceCpu) {
-        if (face.loading) return;
-        if (!forceCpu && (face.ready || face.failed)) return;
-        if (forceCpu && face.faceDelegate === 'CPU' && face.ready) return;
+      async function initFaceLandmarker() {
+        if (face.ready || face.loading || face.failed) return;
         face.loading = true;
-        face.ready = false;
-        face.faceErrCount = 0;
-        if (face.landmarker && typeof face.landmarker.close === 'function') {
-          try { face.landmarker.close(); } catch (e) {}
-          face.landmarker = null;
-        }
         faceRadar.classList.remove('hidden');
         faceRadar.classList.add('searching');
         radarDir.textContent = 'LOADING';
         radarSub.textContent = 'Face AI...';
 
-        const delegates = forceCpu ? ['CPU'] : ['GPU', 'CPU'];
-        for (const del of delegates) {
+        try {
+          const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
+          const filesetResolver = await vision.FilesetResolver.forVisionTasks(
+            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
+          );
           try {
-            const { vision, fileset } = await getVisionFileset();
-            face.landmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
+            face.landmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
               baseOptions: {
                 modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-                delegate: del
+                delegate: 'GPU'
               },
               runningMode: 'VIDEO',
               numFaces: 1,
-              minFaceDetectionConfidence: 0.35,
-              minFacePresenceConfidence: 0.35,
-              minTrackingConfidence: 0.35
+              minFaceDetectionConfidence: 0.45,
+              minFacePresenceConfidence: 0.45,
+              minTrackingConfidence: 0.45
             });
-            face.faceDelegate = del;
-            face.ready = true;
-            face.loading = false;
-            face.failed = false;
-            calibrateFaceNow(false);
-            radarDir.textContent = 'READY';
-            radarSub.textContent = 'Tap to center';
-            if (!forceCpu) showToast('ردیاب ۴ جهته صورت آماده شد 🎯');
-            return;
-          } catch (err) {}
+          } catch (gpuErr) {
+            face.landmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
+              baseOptions: {
+                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+                delegate: 'CPU'
+              },
+              runningMode: 'VIDEO',
+              numFaces: 1
+            });
+          }
+          face.ready = true;
+          face.loading = false;
+          calibrateFaceNow(false);
+          radarDir.textContent = 'READY';
+          radarSub.textContent = 'Tap to center';
+          showToast('ردیاب ۴ جهته صورت آماده شد 🎯');
+        } catch (err) {
+          face.loading = false;
+          face.failed = true;
+          faceRadar.classList.add('hidden');
+          showToast('با Swipe روی صفحه یا کلیدها حرکت کنید');
         }
-        face.loading = false;
-        face.failed = true;
-        faceRadar.classList.add('hidden');
-        showToast('با Swipe یا کلیدهای جهت‌نما بازی کنید');
       }
 
       function calibrateFaceNow(withFeedback) {
@@ -1215,156 +1182,28 @@
         face.calibCount = 0;
         face.calibSumYaw = 0;
         face.calibSumPitch = 0;
-        face.calibSumFX = 0;
-        face.calibSumFY = 0;
         face.intentDR = 0;
         face.intentDC = 0;
         face.calibrateFlash = 1.0;
         if (withFeedback) {
           sfx.calibrate();
-          showToast(controlMode === 'finger' ? 'مرکز انگشت تنظیم شد ☝️' : 'مرکز صورت تنظیم شد 🎯');
+          showToast('مرکز صورت تنظیم شد 🎯');
         }
       }
 
       function processFaceTracking(nowMs) {
-        if (controlMode === 'swipe' || !cameraActive) return;
-        if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return;
-
-        // Clean 55ms (~18 Hz) directly on native video (zero-copy GPU texture, true portrait aspect ratio!)
-        if (nowMs - face.lastDetectMs < 55) return;
+        if (!face.enabled || !cameraActive || !face.ready || !face.landmarker) return;
+        if (video.readyState < 2 || video.videoWidth === 0) return;
+        if (nowMs - face.lastDetectMs < 42) return;
         if (video.currentTime === face.lastVideoTime) return;
 
         face.lastDetectMs = nowMs;
         face.lastVideoTime = video.currentTime;
-        const tsMs = Math.max(face.lastTsMs + 1, Math.floor(nowMs));
-        face.lastTsMs = tsMs;
 
-        // MODE A: TOUCHLESS AIR INDEX-FINGER TRACKING (Direct video + Elastic Mid-Air Joystick!)
-        if (controlMode === 'finger') {
-          if (!face.handReady || !face.handLandmarker) return;
-          let hRes = null;
-          try {
-            hRes = face.handLandmarker.detectForVideo(video, tsMs);
-            face.handErrCount = 0;
-          } catch (e) {
-            face.handErrCount += 1;
-            if (face.handErrCount >= 2 && face.handDelegate === 'GPU') {
-              initHandLandmarker(true);
-            }
-            return;
-          }
-          if (!hRes || !hRes.landmarks || hRes.landmarks.length === 0) {
-            face.detected = false;
-            face.fingerScreenX = -1;
-            face.fingerScreenY = -1;
-            face.anchorScreenX = -1;
-            face.anchorScreenY = -1;
-            face.intentDR = 0;
-            face.intentDC = 0;
-            if (face.handLostMs === 0) face.handLostMs = nowMs;
-            if (nowMs - face.handLostMs > 450) {
-              face.needsCalibrate = true;
-              face.calibCount = 0;
-              face.calibSumFX = 0;
-              face.calibSumFY = 0;
-            }
-            if (inputSource === 'face') { inputDR = 0; inputDC = 0; }
-            faceRadar.classList.remove('hidden');
-            faceRadar.classList.add('searching');
-            radarDir.textContent = 'NO HAND';
-            radarSub.textContent = 'دست و انگشت جلو دوربین';
-            return;
-          }
-          face.handLostMs = 0;
-
-          const tip = hRes.landmarks[0][8]; // Landmark 8 = Index Finger Tip!
-          const mx = facingMode === 'user' ? (1 - tip.x) : tip.x;
-          const my = tip.y;
-
-          // Map normalized tip & anchor to screen coordinates for live mid-air joystick visual
-          const vw = video.videoWidth || 480;
-          const vh = video.videoHeight || 640;
-          const scale = cameraZoomMode === 'contain' ? Math.min(W / vw, H / vh) : Math.max(W / vw, H / vh);
-          const dw = vw * scale, dh = vh * scale;
-          const dxOff = (W - dw) * 0.5, dyOff = (H - dh) * 0.5;
-          face.fingerScreenX = dxOff + mx * dw;
-          face.fingerScreenY = dyOff + my * dh;
-
-          if (face.needsCalibrate) {
-            face.calibSumFX += mx;
-            face.calibSumFY += my;
-            face.calibCount += 1;
-            face.baseFX = face.calibSumFX / face.calibCount;
-            face.baseFY = face.calibSumFY / face.calibCount;
-            face.anchorScreenX = dxOff + face.baseFX * dw;
-            face.anchorScreenY = dyOff + face.baseFY * dh;
-            face.smoothYaw = 0;
-            face.smoothPitch = 0;
-            if (face.calibCount >= 2) face.needsCalibrate = false;
-            face.detected = true;
-            faceRadar.classList.remove('hidden', 'searching');
-            radarDir.textContent = 'LOCKED';
-            radarSub.textContent = 'انگشت رو تکون بده';
-            return;
-          }
-
-          const fTh = sensPreset === 'high' ? 0.036 : (sensPreset === 'soft' ? 0.068 : 0.050);
-
-          // Elastic trailing anchor: you can reverse direction INSTANTLY anywhere in the frame!
-          let fdx = mx - face.baseFX;
-          let fdy = my - face.baseFY;
-          const fDist = Math.hypot(fdx, fdy);
-          const maxAnchorR = fTh * 2.15;
-          if (fDist > maxAnchorR) {
-            const pull = (fDist - maxAnchorR) / fDist;
-            face.baseFX += fdx * pull;
-            face.baseFY += fdy * pull;
-            fdx = mx - face.baseFX;
-            fdy = my - face.baseFY;
-          }
-          face.anchorScreenX = dxOff + face.baseFX * dw;
-          face.anchorScreenY = dyOff + face.baseFY * dh;
-
-          face.smoothYaw += (fdx - face.smoothYaw) * 0.72;
-          face.smoothPitch += (fdy - face.smoothPitch) * 0.72;
-
-          face.detected = true;
-          faceRadar.classList.remove('hidden', 'searching');
-          radarDot.style.left = (50 + Math.max(-1, Math.min(1, face.smoothYaw / (fTh * 1.5))) * 36) + '%';
-          radarDot.style.top = (50 + Math.max(-1, Math.min(1, face.smoothPitch / (fTh * 1.5))) * 36) + '%';
-
-          let dr = 0, dc = 0, dirName = 'CENTER';
-          if (Math.abs(face.smoothYaw) >= fTh || Math.abs(face.smoothPitch) >= fTh) {
-            if (Math.abs(face.smoothYaw) > Math.abs(face.smoothPitch) * 1.05) {
-              dc = face.smoothYaw > 0 ? 1 : -1;
-              dirName = dc > 0 ? '▶ RIGHT' : '◀ LEFT';
-            } else {
-              dr = face.smoothPitch > 0 ? 1 : -1;
-              dirName = dr > 0 ? '▼ DOWN' : '▲ UP';
-            }
-          }
-
-          face.intentDR = dr;
-          face.intentDC = dc;
-          radarDir.textContent = dirName;
-          radarSub.textContent = dirName === 'CENTER' ? '☝️ آماده' : '☝️ Finger';
-
-          if (dr !== 0 || dc !== 0) setManualInput(dr, dc, true);
-          else if (inputSource === 'face') { inputDR = 0; inputDC = 0; }
-          return;
-        }
-
-        // MODE B: FACE / HEAD TRACKING (Direct undistorted video + GPU->CPU auto-fallback!)
-        if (!face.ready || !face.landmarker) return;
         let res = null;
         try {
-          res = face.landmarker.detectForVideo(video, tsMs);
-          face.faceErrCount = 0;
+          res = face.landmarker.detectForVideo(video, nowMs);
         } catch (e) {
-          face.faceErrCount += 1;
-          if (face.faceErrCount >= 2 && face.faceDelegate === 'GPU') {
-            initFaceLandmarker(true);
-          }
           return;
         }
 
@@ -1372,7 +1211,6 @@
           face.detected = false;
           face.intentDR = 0;
           face.intentDC = 0;
-          if (inputSource === 'face') { inputDR = 0; inputDC = 0; }
           faceRadar.classList.remove('hidden');
           faceRadar.classList.add('searching');
           radarDir.textContent = 'NO FACE';
@@ -1381,13 +1219,7 @@
         }
 
         const lm = res.faceLandmarks[0];
-        const nose = lm[1];
-        const forehead = lm[10];
-        const chin = lm[152];
-        const leftCheek = lm[234];
-        const rightCheek = lm[454];
-
-        // Roll-invariant & scale-invariant cheek-axis Yaw
+        const nose = lm[1], forehead = lm[10], chin = lm[152], leftCheek = lm[234], rightCheek = lm[454];
         const cx = rightCheek.x - leftCheek.x;
         const cy = rightCheek.y - leftCheek.y;
         const faceW = Math.max(0.06, Math.hypot(cx, cy));
@@ -1395,7 +1227,6 @@
         const cheekMidY = (leftCheek.y + rightCheek.y) * 0.5;
         const rawYaw = ((nose.x - cheekMidX) * cx + (nose.y - cheekMidY) * cy) / (faceW * faceW);
 
-        // Roll-invariant & scale-invariant forehead-chin Pitch
         const fx = chin.x - forehead.x;
         const fy = chin.y - forehead.y;
         const faceH = Math.max(0.08, Math.hypot(fx, fy));
@@ -1421,25 +1252,21 @@
         const combinedX = (rawYaw - face.baseYaw) * mirrorSign;
         const combinedY = rawPitch - face.basePitch;
 
-        const alpha = 0.62;
-        face.smoothYaw += (combinedX - face.smoothYaw) * alpha;
-        face.smoothPitch += (combinedY - face.smoothPitch) * alpha;
-
+        face.smoothYaw += (combinedX - face.smoothYaw) * 0.62;
+        face.smoothPitch += (combinedY - face.smoothPitch) * 0.62;
         face.detected = true;
         faceRadar.classList.remove('hidden', 'searching');
 
-        const cfg = getSensConfig();
-        const normX = Math.max(-1, Math.min(1, face.smoothYaw / (cfg.yawTh * 1.45)));
-        const normY = Math.max(-1, Math.min(1, face.smoothPitch / (face.smoothPitch < 0 ? cfg.upTh * 1.45 : cfg.downTh * 1.45)));
+        const yawTh = 0.075, downTh = 0.04, upTh = 0.025;
+        const normX = Math.max(-1, Math.min(1, face.smoothYaw / (yawTh * 1.45)));
+        const normY = Math.max(-1, Math.min(1, face.smoothPitch / (face.smoothPitch < 0 ? upTh * 1.45 : downTh * 1.45)));
         radarDot.style.left = (50 + normX * 36) + '%';
         radarDot.style.top = (50 + normY * 36) + '%';
 
-        // Clean Dominant-Axis Hysteresis (Zero bounce on return-to-center!)
-        let dr = 0, dc = 0;
-        let dirName = 'CENTER';
-        const horizStr = Math.abs(face.smoothYaw) / cfg.yawTh;
-        const downStr = face.smoothPitch > 0 ? (face.smoothPitch / cfg.downTh) : 0;
-        const upStr = face.smoothPitch < 0 ? (-face.smoothPitch / cfg.upTh) : 0;
+        let dr = 0, dc = 0, dirName = 'CENTER';
+        const horizStr = Math.abs(face.smoothYaw) / yawTh;
+        const downStr = face.smoothPitch > 0 ? (face.smoothPitch / downTh) : 0;
+        const upStr = face.smoothPitch < 0 ? (-face.smoothPitch / upTh) : 0;
         const vertStr = Math.max(downStr, upStr);
 
         if (horizStr >= 1.0 || vertStr >= 1.0) {
@@ -1458,15 +1285,12 @@
         radarSub.textContent = dirName === 'CENTER' ? 'Tap to center' : 'Steering';
 
         if (dr !== 0 || dc !== 0) {
-          setManualInput(dr, dc, true);
-        } else if (inputSource === 'face') {
-          inputDR = 0;
-          inputDC = 0;
+          queueDirection(dr, dc, true);
         }
       }
 
       // =========================================================================
-      // CLEAN TIKTOK VIDEO RECORDER (Hides UI clutter + Bakes HUD!)
+      // BUILT-IN CLEAN VIDEO RECORDER (Canvas + Camera + Web Audio SFX)
       // =========================================================================
       let mediaRecorder = null;
       let recordedChunks = [];
@@ -1510,7 +1334,7 @@
           }
           recExt = chosen ? chosen.ext : 'webm';
           mediaRecorder = chosen
-            ? new MediaRecorder(combined, { mimeType: chosen.mime, videoBitsPerSecond: 3800000 })
+            ? new MediaRecorder(combined, { mimeType: chosen.mime, videoBitsPerSecond: 4200000 })
             : new MediaRecorder(combined);
           recordedChunks = [];
           mediaRecorder.ondataavailable = (e) => {
@@ -1537,7 +1361,7 @@
         } catch (e) {
           stage.classList.remove('is-recording');
           centerHud.classList.remove('baked-hidden');
-          showToast('خطا در ضبط؛ از اسکرین‌رکورد استفاده کنید');
+          showToast('خطا در ضبط؛ از اسکرین‌رکورد گوشی استفاده کنید');
         }
       }
 
@@ -1558,291 +1382,299 @@
       });
 
       // =========================================================================
-      // EDGE-WALL MAZE GENERATOR + COLLECTIBLES + TURBO POWER-UP
+      // LARGE TILE-BASED BRICK MAZE GENERATOR (Guaranteed Solvable + Chase Loops!)
       // =========================================================================
-      let cells = [];
-      let speedPreset = 'normal';
+      function isWalkable(r, c) {
+        return r >= 0 && r < GRID_ROWS && c >= 0 && c < GRID_COLS && grid[r][c] === 0;
+      }
 
-      function generateEdgeMaze() {
-        cells = Array.from({ length: ROWS }, () =>
-          Array.from({ length: COLS }, () => ({
-            top: true, right: true, bottom: true, left: true, visited: false
-          }))
-        );
-
-        const stack = [[ROWS - 1, 1]];
-        cells[ROWS - 1][1].visited = true;
-
-        while (stack.length > 0) {
-          const [r, c] = stack[stack.length - 1];
-          const neighbors = [];
-          if (r > 0 && !cells[r - 1][c].visited) neighbors.push([r - 1, c, 'top', 'bottom']);
-          if (r < ROWS - 1 && !cells[r + 1][c].visited) neighbors.push([r + 1, c, 'bottom', 'top']);
-          if (c > 0 && !cells[r][c - 1].visited) neighbors.push([r, c - 1, 'left', 'right']);
-          if (c < COLS - 1 && !cells[r][c + 1].visited) neighbors.push([r, c + 1, 'right', 'left']);
-
-          if (neighbors.length > 0) {
-            const [nr, nc, w1, w2] = neighbors[Math.floor(Math.random() * neighbors.length)];
-            cells[r][c][w1] = false;
-            cells[nr][nc][w2] = false;
-            cells[nr][nc].visited = true;
-            stack.push([nr, nc]);
-          } else {
-            stack.pop();
-          }
-        }
-
-        // Open ~22% interior walls for fun arcade chases & smooth loops!
-        for (let r = 1; r < ROWS - 1; r++) {
-          for (let c = 1; c < COLS - 1; c++) {
-            if (Math.random() < 0.22) {
-              if (Math.random() < 0.5 && cells[r][c].right) {
-                cells[r][c].right = false;
-                cells[r][c + 1].left = false;
-              } else if (cells[r][c].bottom) {
-                cells[r][c].bottom = false;
-                cells[r + 1][c].top = false;
-              }
+      function bfsDistances(sr, sc) {
+        const dist = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(-1));
+        const q = [[sr, sc]];
+        dist[sr][sc] = 0;
+        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        let head = 0;
+        while (head < q.length) {
+          const [r, c] = q[head++];
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr, nc = c + dc;
+            if (isWalkable(nr, nc) && dist[nr][nc] === -1) {
+              dist[nr][nc] = dist[r][c] + 1;
+              q.push([nr, nc]);
             }
           }
         }
-        wallCacheDirty = true;
+        return dist;
       }
 
-      function canMove(r, c, dr, dc) {
-        if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return false;
-        if (dr === -1) return r > 0 && !cells[r][c].top;
-        if (dr === 1) return r < ROWS - 1 && !cells[r][c].bottom;
-        if (dc === -1) return c > 0 && !cells[r][c].left;
-        if (dc === 1) return c < COLS - 1 && !cells[r][c].right;
-        return false;
-      }
-
-      function getNextChaseCell(sr, sc, tr, tc) {
+      function getNextChaseStep(sr, sc, tr, tc) {
         if (sr === tr && sc === tc) return null;
         const q = [[sr, sc]];
-        const prev = new Map();
-        const k = (r, c) => r * COLS + c;
-        prev.set(k(sr, sc), null);
+        const prev = new Int32Array(GRID_ROWS * GRID_COLS).fill(-1);
+        const startIdx = sr * GRID_COLS + sc;
+        const targetIdx = tr * GRID_COLS + tc;
+        prev[startIdx] = startIdx;
         const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        let head = 0;
         let found = false;
 
-        while (q.length > 0) {
-          const [r, c] = q.shift();
-          if (r === tr && c === tc) { found = true; break; }
+        while (head < q.length) {
+          const [r, c] = q[head++];
+          const idx = r * GRID_COLS + c;
+          if (idx === targetIdx) { found = true; break; }
           for (const [dr, dc] of dirs) {
-            if (canMove(r, c, dr, dc)) {
-              const nr = r + dr, nc = c + dc;
-              const nk = k(nr, nc);
-              if (!prev.has(nk)) {
-                prev.set(nk, [r, c]);
+            const nr = r + dr, nc = c + dc;
+            if (isWalkable(nr, nc)) {
+              const nIdx = nr * GRID_COLS + nc;
+              if (prev[nIdx] === -1) {
+                prev[nIdx] = idx;
                 q.push([nr, nc]);
               }
             }
           }
         }
         if (!found) return null;
-        let cur = [tr, tc];
-        let p = prev.get(k(cur[0], cur[1]));
-        while (p && !(p[0] === sr && p[1] === sc)) {
-          cur = p;
-          p = prev.get(k(cur[0], cur[1]));
+
+        let cur = targetIdx;
+        while (prev[cur] !== startIdx && prev[cur] !== -1) {
+          cur = prev[cur];
         }
-        return cur;
+        return [Math.floor(cur / GRID_COLS), cur % GRID_COLS];
       }
 
-      function hasLineOfSight(r1, c1, r2, c2) {
-        if (r1 === r2) {
-          const step = c2 > c1 ? 1 : -1;
-          for (let c = c1; c !== c2; c += step) {
-            if (!canMove(r1, c, 0, step)) return false;
+      function generateTileMaze(lvl) {
+        // Scale maze slightly larger on higher levels while keeping it fast & fun!
+        GRID_COLS = Math.min(17, 13 + (lvl > 2 ? 2 : 0));
+        GRID_ROWS = Math.min(23, 19 + (lvl > 1 ? 2 : 0));
+
+        grid = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(1));
+
+        // Recursive backtracker on odd coordinates
+        const startR = GRID_ROWS - 2;
+        const startC = 1;
+        grid[startR][startC] = 0;
+        const stack = [[startR, startC]];
+
+        while (stack.length > 0) {
+          const [r, c] = stack[stack.length - 1];
+          const dirs = [[-2, 0], [2, 0], [0, -2], [0, 2]];
+          const candidates = [];
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr, nc = c + dc;
+            if (nr > 0 && nr < GRID_ROWS - 1 && nc > 0 && nc < GRID_COLS - 1 && grid[nr][nc] === 1) {
+              candidates.push([nr, nc, r + dr / 2, c + dc / 2]);
+            }
           }
-          return true;
-        }
-        if (c1 === c2) {
-          const step = r2 > r1 ? 1 : -1;
-          for (let r = r1; r !== r2; r += step) {
-            if (!canMove(r, c1, step, 0)) return false;
+          if (candidates.length > 0) {
+            const [nr, nc, mr, mc] = candidates[Math.floor(Math.random() * candidates.length)];
+            grid[mr][mc] = 0;
+            grid[nr][nc] = 0;
+            stack.push([nr, nc]);
+          } else {
+            stack.pop();
           }
-          return true;
         }
-        return false;
-      }
 
-      function pickWanderCell(g) {
-        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]].filter(([dr, dc]) => canMove(g.r, g.c, dr, dc));
-        if (dirs.length === 0) return [g.r, g.c];
-        // Avoid instant U-turn unless at a dead end so monster smoothly roams corridors!
-        const nonBack = dirs.filter(([dr, dc]) => !(g.r + dr === g.prevR && g.c + dc === g.prevC));
-        const pool = nonBack.length > 0 ? nonBack : dirs;
-        const pick = pool[Math.floor(Math.random() * pool.length)];
-        return [g.r + pick[0], g.c + pick[1]];
-      }
+        // Open ~24% of interior separator walls to create exciting chase loops (like the reference video!)
+        for (let r = 2; r < GRID_ROWS - 2; r++) {
+          for (let c = 2; c < GRID_COLS - 2; c++) {
+            if (grid[r][c] === 1) {
+              const horizOpen = grid[r][c - 1] === 0 && grid[r][c + 1] === 0 && grid[r - 1][c] === 1 && grid[r + 1][c] === 1;
+              const vertOpen = grid[r - 1][c] === 0 && grid[r + 1][c] === 0 && grid[r][c - 1] === 1 && grid[r][c + 1] === 1;
+              if ((horizOpen || vertOpen) && Math.random() < 0.24) {
+                grid[r][c] = 0;
+              }
+            }
+          }
+        }
 
-      function cellCenter(r, c) {
-        return {
-          x: mazeBox.x + (c + 0.5) * mazeBox.cellW,
-          y: mazeBox.y + (r + 0.5) * mazeBox.cellH
-        };
+        wallCacheDirty = true;
       }
 
       // =========================================================================
-      // CONTINUOUS SMOOTH ARCADE INPUT + GAME STATE
+      // GAME STATE & CONTINUOUS BUFFERED CORRIDOR MOVEMENT
       // =========================================================================
-      let inputDR = 0, inputDC = 0;
-      let inputSource = 'none'; // 'face' | 'manual'
-      let manualHoldTimer = 0;
-      let manualOverrideUntil = 0;
-
-      function setManualInput(dr, dc, fromFace) {
-        const now = performance.now();
-        if (fromFace && now < manualOverrideUntil) return;
-        inputDR = dr;
-        inputDC = dc;
-        inputSource = fromFace ? 'face' : 'manual';
-        if (!fromFace) {
-          manualHoldTimer = 0.36;
-          manualOverrideUntil = now + 550;
-        }
-      }
-
       const state = {
-        status: 'idle', // idle | countdown | playing | win | fail
-        countdown: 0,
-        lastCountNum: 0,
+        status: 'idle', // idle | ready | playing | win | fail
         level: 1,
         score: 0,
         combo: 0,
         elapsed: 0,
+        hasMoved: false,
+        startR: 1,
+        startC: 1,
+        chaserDelay: 3.0, // Seconds AFTER player starts moving before Pepe spawns behind!
         shake: 0,
         dangerLevel: 0,
-        exitCol: COLS - 2,
+        failBannerScale: 0,
+        winBannerScale: 0,
+        lastBonus: 0,
+        exitR: 1,
+        exitC: 1,
         player: {
-          r: ROWS - 1, c: 1,
-          x: 0, y: 0,
-          vx: 0, vy: 0,
-          dirR: 0, dirC: 1,
+          // World tile center coordinates (e.g. col + 0.5, row + 0.5)
+          wx: 1.5, wy: 1.5,
+          r: 1, c: 1,
+          moveDR: 0, moveDC: 0,
+          nextDR: 0, nextDC: 0,
+          faceDR: 0, faceDC: 1,
           moving: false,
-          hidden: false,
-          hideSpotIdx: -1,
-          hideTimer: 0,
-          hideCooldown: 0,
           turbo: 0,
-          baseSpeed: 245,
-          swoosh: []
+          speedTiles: 6.2, // tiles per second! Fast & snappy like reference video
+          speedLines: 0
         },
         goblin: {
-          r: ROWS - 1, c: 1,
-          prevR: ROWS - 1, prevC: 1,
-          x: 0, y: 0,
-          nextR: ROWS - 1, nextC: 1,
-          lastSeenR: -1, lastSeenC: -1,
-          speed: 142,
-          spawnDelay: 2.0,
-          spawnGrace: 0,
-          entered: false,
-          alerted: false,
-          chompTimer: 0,
-          confused: 0,
-          active: false
+          active: false,
+          spawnFlash: 0,
+          wx: 1.5, wy: 1.5,
+          r: 1, c: 1,
+          targetR: 1, targetC: 1,
+          speedTiles: 3.6
         },
-        hideSpots: [],  // { r, c, cooldown }
-        coins: [],      // { r, c, collected }
-        powerup: null,  // { r, c, collected }
-        popups: [],     // { x, y, text, color, life }
-        particles: []   // { x, y, vx, vy, color, size, life }
+        coins: [],
+        powerups: [],
+        popups: [],
+        particles: []
       };
 
-      function syncPositionsToGrid() {
-        const pp = cellCenter(state.player.r, state.player.c);
-        state.player.x = pp.x;
-        state.player.y = pp.y;
-        const gp = cellCenter(state.goblin.r, state.goblin.c);
-        state.goblin.x = gp.x;
-        state.goblin.y = gp.y;
+      let endModalTimer = null;
+      let lastManualTime = 0;
+
+      function queueDirection(dr, dc, fromFace) {
+        if (state.status !== 'playing' && state.status !== 'ready') return;
+        const now = performance.now();
+        if (fromFace && now - lastManualTime < 550) return;
+        if (!fromFace) lastManualTime = now;
+
+        // First move starts the run & begins the 3-second head-start timer before chaser enters!
+        if (state.status === 'ready') {
+          state.status = 'playing';
+          state.hasMoved = true;
+          verticalHint.classList.add('faded');
+          sfx.tick(true);
+        }
+
+        const p = state.player;
+        const changed = (p.nextDR !== dr || p.nextDC !== dc);
+        p.nextDR = dr;
+        p.nextDC = dc;
+
+        // Instant 180-degree reversal mid-corridor!
+        if (p.moving && p.moveDR === -dr && p.moveDC === -dc) {
+          p.moveDR = dr;
+          p.moveDC = dc;
+          p.faceDR = dr;
+          p.faceDC = dc;
+          sfx.whoosh();
+        } else if (!p.moving && changed) {
+          sfx.whoosh();
+        }
       }
 
       function setupLevel(lvl) {
         state.level = lvl;
         state.combo = 0;
         state.dangerLevel = 0;
-        generateEdgeMaze();
-        state.exitCol = COLS - 2;
+        state.hasMoved = false;
+        state.failBannerScale = 0;
+        state.winBannerScale = 0;
+        state.lastBonus = 0;
+        verticalHint.classList.remove('faded');
 
-        state.player.r = ROWS - 1;
-        state.player.c = 1;
-        state.player.vx = 0;
-        state.player.vy = 0;
-        state.player.dirR = 0;
-        state.player.dirC = 1;
-        state.player.moving = false;
-        state.player.hidden = false;
-        state.player.hideSpotIdx = -1;
-        state.player.hideTimer = 0;
-        state.player.hideCooldown = 0;
-        state.player.turbo = 0;
-        state.player.baseSpeed = speedPreset === 'fast' ? 250 : 215;
-        state.player.swoosh.length = 0;
+        generateTileMaze(lvl);
 
-        // Monster spawns from the EXACT starting spot of SpongeBob (ROWS - 1, 1) after head start!
-        state.goblin.r = ROWS - 1;
-        state.goblin.c = 1;
-        state.goblin.prevR = ROWS - 1;
-        state.goblin.prevC = 1;
-        state.goblin.nextR = ROWS - 1;
-        state.goblin.nextC = 1;
-        state.goblin.lastSeenR = -1;
-        state.goblin.lastSeenC = -1;
-        state.goblin.spawnDelay = Math.max(1.4, 2.0 - (lvl - 1) * 0.12);
-        state.goblin.spawnGrace = 0;
-        state.goblin.entered = false;
-        state.goblin.alerted = false;
-        state.goblin.chompTimer = 0;
-        state.goblin.confused = 0;
-        state.goblin.active = false;
-        const baseG = speedPreset === 'fast' ? 170 : 142;
-        state.goblin.speed = Math.min(195, baseG + (lvl - 1) * 10);
+        // Place Player near bottom-left corridor
+        const startR = GRID_ROWS - 2;
+        const startC = 1;
+        state.startR = startR;
+        state.startC = startC;
+        state.chaserDelay = Math.max(2.0, 3.2 - (lvl - 1) * 0.2);
+        const dists = bfsDistances(startR, startC);
 
-        // Scatter 3 Hiding Bushes + 5 shiny coins + 1 Turbo Bolt power-up!
-        state.hideSpots = [];
-        state.coins = [];
-        const used = new Set([
-          (ROWS - 1) * COLS + 1,
-          0 * COLS + state.exitCol,
-          state.goblin.r * COLS + state.goblin.c
-        ]);
-        const candidates = [];
-        for (let r = 0; r < ROWS; r++) {
-          for (let c = 0; c < COLS; c++) {
-            if (!used.has(r * COLS + c)) candidates.push({ r, c });
+        // Place Red Exit Door at the FARTHEST reachable tile (maximum adventure!)
+        let bestExit = [1, GRID_COLS - 2];
+        let maxD = -1;
+        for (let r = 1; r < GRID_ROWS - 1; r++) {
+          for (let c = 1; c < GRID_COLS - 1; c++) {
+            if (dists[r][c] > maxD) {
+              maxD = dists[r][c];
+              bestExit = [r, c];
+            }
           }
         }
-        for (let i = candidates.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-        }
-        for (let i = 0; i < Math.min(3, candidates.length); i++) {
-          state.hideSpots.push({ r: candidates[i].r, c: candidates[i].c, cooldown: 0 });
-        }
-        for (let i = 3; i < Math.min(8, candidates.length); i++) {
-          state.coins.push({ r: candidates[i].r, c: candidates[i].c, collected: false });
-        }
-        state.powerup = candidates.length > 8
-          ? { r: candidates[8].r, c: candidates[8].c, collected: false }
-          : null;
+        state.exitR = bestExit[0];
+        state.exitC = bestExit[1];
 
-        syncPositionsToGrid();
+        const p = state.player;
+        p.r = startR;
+        p.c = startC;
+        p.wx = startC + 0.5;
+        p.wy = startR + 0.5;
+        p.moveDR = 0;
+        p.moveDC = 0;
+        p.nextDR = 0;
+        p.nextDC = 0;
+        p.faceDR = -1;
+        p.faceDC = 0;
+        p.moving = false;
+        p.turbo = 0;
+        p.speedTiles = speedPreset === 'fast' ? 7.2 : 6.2;
+        p.speedLines = 0;
+
+        // Chaser starts INACTIVE and spawns behind the player AFTER player moves + head-start delay!
+        const g = state.goblin;
+        g.active = false;
+        g.spawnFlash = 0;
+        g.r = startR;
+        g.c = startC;
+        g.wx = startC + 0.5;
+        g.wy = startR + 0.5;
+        g.targetR = startR;
+        g.targetC = startC;
+        const baseG = speedPreset === 'fast' ? 4.4 : 3.55;
+        g.speedTiles = Math.min(p.speedTiles - 0.9, baseG + (lvl - 1) * 0.22);
+
+        // Snap camera immediately to player on level start
+        cam.x = p.wx;
+        cam.y = p.wy;
+        cam.initialized = true;
+
+        // Optional Arcade Collectibles (Coins + Turbo Bolts)
+        state.coins = [];
+        state.powerups = [];
+        const openTiles = [];
+        for (let r = 1; r < GRID_ROWS - 1; r++) {
+          for (let c = 1; c < GRID_COLS - 1; c++) {
+            if (grid[r][c] === 0 && !(r === startR && c === startC) && !(r === state.exitR && c === state.exitC) && !(r === g.r && c === g.c)) {
+              openTiles.push({ r, c });
+            }
+          }
+        }
+        for (let i = openTiles.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [openTiles[i], openTiles[j]] = [openTiles[j], openTiles[i]];
+        }
+        for (let i = 0; i < Math.min(10, openTiles.length); i++) {
+          state.coins.push({ r: openTiles[i].r, c: openTiles[i].c, collected: false });
+        }
+        for (let i = 10; i < Math.min(12, openTiles.length); i++) {
+          state.powerups.push({ r: openTiles[i].r, c: openTiles[i].c, collected: false });
+        }
+
         state.popups.length = 0;
         state.particles.length = 0;
-        inputDR = 0;
-        inputDC = 0;
 
         hudLevel.textContent = lvl;
         hudScore.textContent = state.score.toLocaleString('en-US');
       }
 
+      let lastSec = -1;
       function startGame(resetAll) {
         ensureAudio();
+        if (endModalTimer) {
+          clearTimeout(endModalTimer);
+          endModalTimer = null;
+        }
         if (resetAll) {
           state.score = 0;
           state.elapsed = 0;
@@ -1854,265 +1686,205 @@
         endOverlay.classList.add('hidden');
         setupLevel(state.level);
 
-        // Punchy 1.2s "3-2-1" viral hook countdown so action starts immediately!
-        state.status = 'countdown';
-        state.countdown = 1.2;
-        state.lastCountNum = 4;
+        // Wait calmly for player's first swipe/move — NEVER ambush before player starts!
+        state.status = 'ready';
         if (face.enabled && cameraActive) {
           calibrateFaceNow(false);
         }
       }
 
-      function spawnBurst(x, y, colors, count) {
+      function spawnBurst(wx, wy, colors, count) {
         for (let i = 0; i < count; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const spd = 55 + Math.random() * 190;
+          const spd = 1.8 + Math.random() * 4.2;
           state.particles.push({
-            x, y,
+            wx, wy,
             vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 45,
+            vy: Math.sin(ang) * spd - 1.2,
             color: colors[i % colors.length],
-            size: 3.5 + Math.random() * 3.5,
-            life: 0.7 + Math.random() * 0.55
+            size: 4 + Math.random() * 4,
+            life: 0.65 + Math.random() * 0.5
           });
         }
       }
 
-      function addPopup(x, y, text, color) {
-        state.popups.push({ x, y, text, color, life: 0.9 });
+      function addPopup(wx, wy, text, color) {
+        state.popups.push({ wx, wy, text, color, life: 0.9 });
       }
 
       // =========================================================================
-      // CONTINUOUS CORRIDOR STEERING WITH AUTO CORNER-ROUNDING
+      // SMOOTH TILE-CORRIDOR PHYSICS WITH CORNER-SNAP INPUT BUFFERING
       // =========================================================================
-      function updatePlayerContinuous(dt) {
+      function updatePlayer(dt) {
         const p = state.player;
         if (p.turbo > 0) p.turbo = Math.max(0, p.turbo - dt);
-        if (p.hideCooldown > 0) p.hideCooldown = Math.max(0, p.hideCooldown - dt);
-        for (const hs of state.hideSpots) {
-          if (hs.cooldown > 0) hs.cooldown = Math.max(0, hs.cooldown - dt);
-        }
 
-        if (inputSource === 'manual' && manualHoldTimer > 0) {
-          manualHoldTimer -= dt;
-          if (manualHoldTimer <= 0 && !keysHeld) {
-            inputDR = 0;
-            inputDC = 0;
+        const spd = p.speedTiles * (p.turbo > 0 ? 1.42 : 1.0);
+        let remaining = spd * dt;
+
+        // Current tile center
+        let curC = Math.floor(p.wx);
+        let curR = Math.floor(p.wy);
+        let cx = curC + 0.5;
+        let cy = curR + 0.5;
+
+        // If stopped, try starting in queued direction immediately
+        if (p.moveDR === 0 && p.moveDC === 0 && (p.nextDR !== 0 || p.nextDC !== 0)) {
+          if (isWalkable(curR + p.nextDR, curC + p.nextDC)) {
+            p.moveDR = p.nextDR;
+            p.moveDC = p.nextDC;
+            p.faceDR = p.moveDR;
+            p.faceDC = p.moveDC;
           }
         }
 
-        const speed = p.baseSpeed * (p.turbo > 0 ? 1.48 : 1.0);
-        const cw = mazeBox.cellW;
-        const ch = mazeBox.cellH;
-        const col = Math.max(0, Math.min(COLS - 1, Math.floor((p.x - mazeBox.x) / cw)));
-        const row = Math.max(0, Math.min(ROWS - 1, Math.floor((p.y - mazeBox.y) / ch)));
-        p.r = row;
-        p.c = col;
+        // Sub-step movement so player NEVER overshoots tile centers or misses a buffered turn!
+        let movedDist = 0;
+        let safety = 0;
+        while (remaining > 0.0001 && (p.moveDR !== 0 || p.moveDC !== 0) && safety++ < 6) {
+          curC = Math.floor(p.wx);
+          curR = Math.floor(p.wy);
+          cx = curC + 0.5;
+          cy = curR + 0.5;
 
-        const cc = cellCenter(row, col);
-        const dxCenter = cc.x - p.x;
-        const dyCenter = cc.y - p.y;
+          // Distance to center of current tile along movement axis
+          let distToCenter = 0;
+          if (p.moveDC > 0) distToCenter = cx - p.wx;
+          else if (p.moveDC < 0) distToCenter = p.wx - cx;
+          else if (p.moveDR > 0) distToCenter = cy - p.wy;
+          else if (p.moveDR < 0) distToCenter = p.wy - cy;
 
-        let dr = inputDR;
-        let dc = inputDC;
-        p.moving = false;
-
-        if (dr !== 0 || dc !== 0) {
-          p.dirR = dr;
-          p.dirC = dc;
-
-          if (dc !== 0) {
-            // Horizontal steering: align gently toward row center (auto corner-rounding!)
-            const nearCenterY = Math.abs(dyCenter) <= ch * 0.46;
-            const aheadOpen = canMove(row, col, 0, dc);
-            const pastCenter = (dc > 0 && p.x >= cc.x) || (dc < 0 && p.x <= cc.x);
-
-            if (nearCenterY) {
-              // Pull smoothly onto corridor horizontal centerline
-              const pull = Math.min(Math.abs(dyCenter), speed * 1.15 * dt);
-              p.y += Math.sign(dyCenter) * pull;
-
-              if (aheadOpen || !pastCenter) {
-                let nx = p.x + dc * speed * dt;
-                if (!aheadOpen) {
-                  nx = dc > 0 ? Math.min(cc.x, nx) : Math.max(cc.x, nx);
-                }
-                if (Math.abs(nx - p.x) > 0.05) p.moving = true;
-                p.x = nx;
-              }
-            } else {
-              // Glide toward nearest row center to round the corner!
-              p.y += Math.sign(dyCenter) * Math.min(Math.abs(dyCenter), speed * dt);
-              p.moving = true;
-            }
-          } else if (dr !== 0) {
-            // Vertical steering: align gently toward column center (auto corner-rounding!)
-            const nearCenterX = Math.abs(dxCenter) <= cw * 0.46;
-            const aheadOpen = canMove(row, col, dr, 0);
-            const pastCenter = (dr > 0 && p.y >= cc.y) || (dr < 0 && p.y <= cc.y);
-
-            if (nearCenterX) {
-              const pull = Math.min(Math.abs(dxCenter), speed * 1.15 * dt);
-              p.x += Math.sign(dxCenter) * pull;
-
-              if (aheadOpen || !pastCenter) {
-                let ny = p.y + dr * speed * dt;
-                if (!aheadOpen) {
-                  ny = dr > 0 ? Math.min(cc.y, ny) : Math.max(cc.y, ny);
-                }
-                if (Math.abs(ny - p.y) > 0.05) p.moving = true;
-                p.y = ny;
-              }
-            } else {
-              p.x += Math.sign(dxCenter) * Math.min(Math.abs(dxCenter), speed * dt);
-              p.moving = true;
-            }
-          }
-        }
-
-        if (p.moving) {
-          p.swoosh.push({ x: p.x, y: p.y, life: p.turbo > 0 ? 0.34 : 0.22, turbo: p.turbo > 0 });
-          if (p.swoosh.length > 14) p.swoosh.shift();
-        }
-
-        // Hiding Spot Check: duck into a green bush to hide from the fast Goblin!
-        const hideR = Math.min(cw, ch) * 0.42;
-        let inSpot = -1;
-        for (let i = 0; i < state.hideSpots.length; i++) {
-          const hs = state.hideSpots[i];
-          if (hs.cooldown > 0) continue;
-          const hp = cellCenter(hs.r, hs.c);
-          if (Math.hypot(p.x - hp.x, p.y - hp.y) < hideR) {
-            inSpot = i;
-            break;
-          }
-        }
-
-        if (inSpot !== -1 && !p.moving && p.hideCooldown <= 0) {
-          if (!p.hidden) {
-            p.hidden = true;
-            p.hideSpotIdx = inSpot;
-            p.hideTimer = 2.4;
-            sfx.hide();
-            addPopup(p.x, p.y - 16, 'قایم شد! 🤫', '#4ade80');
-            if (state.goblin.confused <= 0) {
-              state.goblin.confused = 1.6;
-              sfx.confused();
-            }
+          if (distToCenter > 0.0001) {
+            const step = Math.min(remaining, distToCenter);
+            p.wx += p.moveDC * step;
+            p.wy += p.moveDR * step;
+            remaining -= step;
+            movedDist += step;
           } else {
-            p.hideTimer -= dt;
-            if (p.hideTimer <= 0) {
-              p.hidden = false;
-              state.hideSpots[inSpot].cooldown = 4.0;
-              p.hideCooldown = 0.8;
-              addPopup(p.x, p.y - 16, 'بدو! 💨', '#fde047');
+            // We are AT (or just past) tile center: check buffered turn first!
+            if ((p.nextDR !== 0 || p.nextDC !== 0) && (p.nextDR !== p.moveDR || p.nextDC !== p.moveDC)) {
+              if (isWalkable(curR + p.nextDR, curC + p.nextDC)) {
+                p.wx = cx;
+                p.wy = cy;
+                p.moveDR = p.nextDR;
+                p.moveDC = p.nextDC;
+                p.faceDR = p.moveDR;
+                p.faceDC = p.moveDC;
+                sfx.whoosh();
+              }
+            }
+
+            // Can we continue in moveDR/moveDC into next tile?
+            if (isWalkable(curR + p.moveDR, curC + p.moveDC)) {
+              // Step slightly across center into next tile (up to 1.0 tile)
+              const step = Math.min(remaining, 0.501);
+              p.wx += p.moveDC * step;
+              p.wy += p.moveDR * step;
+              remaining -= step;
+              movedDist += step;
+            } else {
+              // Hit a brick wall cleanly at tile center!
+              p.wx = cx;
+              p.wy = cy;
+              p.moveDR = 0;
+              p.moveDC = 0;
+              break;
             }
           }
-        } else if (p.hidden) {
-          // Player dashed out of hiding!
-          p.hidden = false;
-          if (p.hideSpotIdx >= 0 && state.hideSpots[p.hideSpotIdx]) {
-            state.hideSpots[p.hideSpotIdx].cooldown = 2.5;
-          }
-          p.hideSpotIdx = -1;
-          p.hideCooldown = 0.5;
         }
 
-        // Collect Coins
-        const pickR = Math.min(cw, ch) * 0.44;
-        for (const coin of state.coins) {
-          if (coin.collected) continue;
-          const cp = cellCenter(coin.r, coin.c);
-          if (Math.hypot(p.x - cp.x, p.y - cp.y) < pickR) {
-            coin.collected = true;
-            state.combo += 1;
-            const pts = 100 + (state.combo - 1) * 25;
-            state.score += pts;
-            hudScore.textContent = state.score.toLocaleString('en-US');
-            sfx.coin(state.combo);
-            spawnBurst(cp.x, cp.y, ['#fde047', '#f59e0b', '#ffffff'], 10);
-            addPopup(cp.x, cp.y - 10, '+' + pts, '#fde047');
-          }
-        }
+        p.r = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(p.wy)));
+        p.c = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(p.wx)));
+        p.moving = movedDist > 0.001;
+        p.speedLines = p.moving ? Math.min(1, p.speedLines + dt * 10) : Math.max(0, p.speedLines - dt * 10);
 
-        // Collect Turbo Bolt Power-Up!
-        if (state.powerup && !state.powerup.collected) {
-          const bp = cellCenter(state.powerup.r, state.powerup.c);
-          if (Math.hypot(p.x - bp.x, p.y - bp.y) < pickR) {
-            state.powerup.collected = true;
-            p.turbo = 3.2;
-            state.score += 200;
-            hudScore.textContent = state.score.toLocaleString('en-US');
-            sfx.turbo();
-            spawnBurst(bp.x, bp.y, ['#38bdf8', '#fde047', '#f472b6'], 16);
-            addPopup(bp.x, bp.y - 12, 'TURBO! ⚡', '#38bdf8');
+        // Collect Coins & Turbo (in Arcade style)
+        if (styleMode === 'arcade') {
+          for (const coin of state.coins) {
+            if (coin.collected) continue;
+            if (Math.hypot(p.wx - (coin.c + 0.5), p.wy - (coin.r + 0.5)) < 0.55) {
+              coin.collected = true;
+              state.combo += 1;
+              const pts = 100 + (state.combo - 1) * 25;
+              state.score += pts;
+              hudScore.textContent = state.score.toLocaleString('en-US');
+              sfx.coin(state.combo);
+              spawnBurst(coin.c + 0.5, coin.r + 0.5, ['#fde047', '#f59e0b', '#ffffff'], 10);
+              addPopup(coin.c + 0.5, coin.r + 0.2, '+' + pts, '#fde047');
+            }
+          }
+          for (const pw of state.powerups) {
+            if (pw.collected) continue;
+            if (Math.hypot(p.wx - (pw.c + 0.5), p.wy - (pw.r + 0.5)) < 0.58) {
+              pw.collected = true;
+              p.turbo = 3.2;
+              state.score += 200;
+              hudScore.textContent = state.score.toLocaleString('en-US');
+              sfx.turbo();
+              spawnBurst(pw.c + 0.5, pw.r + 0.5, ['#38bdf8', '#fde047', '#f472b6'], 16);
+              addPopup(pw.c + 0.5, pw.r + 0.2, 'TURBO! ⚡', '#38bdf8');
+            }
           }
         }
 
-        // Check WIN at Arched Red EXIT Door!
-        const exitPt = cellCenter(0, state.exitCol);
-        if (Math.hypot(p.x - exitPt.x, p.y - exitPt.y) < Math.min(cw, ch) * 0.42) {
+        // Check WIN at Red Exit Door!
+        if (Math.hypot(p.wx - (state.exitC + 0.5), p.wy - (state.exitR + 0.5)) < 0.48) {
           state.status = 'win';
+          state.winBannerScale = 0.2;
           const bonus = 500 + state.level * 250;
+          state.lastBonus = bonus;
           state.score += bonus;
           hudScore.textContent = state.score.toLocaleString('en-US');
           sfx.win();
-          spawnBurst(exitPt.x, exitPt.y, ['#fde047', '#ef4444', '#38bdf8', '#34d399', '#f472b6'], 42);
-          endTitle.textContent = 'YOU WIN! 🎉';
+          spawnBurst(state.exitC + 0.5, state.exitR + 0.5, ['#fde047', '#ef4444', '#38bdf8', '#34d399', '#f472b6'], 52);
+          endBadge.textContent = '🔥 LEVEL ' + state.level + ' CLEARED';
+          endBadge.style.borderColor = 'rgba(52, 211, 153, 0.65)';
+          endBadge.style.color = '#a7f3d0';
+          endTitle.textContent = 'ESCAPED! 🎉';
           endTitle.style.color = '#34d399';
-          endSub.textContent = 'آفرین! مرحله ' + state.level + ' رو بردی (+' + bonus + ' امتیاز)';
-          btnNextOrRetry.textContent = '▶ رفتن به مرحله ' + (state.level + 1);
-          setTimeout(() => {
+          endSub.textContent = 'You outran Pepe!  +' + bonus + ' PTS  •  Time ' + hudTimer.textContent;
+          btnNextOrRetry.textContent = '▶ NEXT LEVEL (LVL ' + (state.level + 1) + ')';
+          endModalTimer = setTimeout(() => {
             if (state.status === 'win') endOverlay.classList.remove('hidden');
-          }, 600);
+          }, 950);
         }
       }
 
-      let lastSec = -1;
       function update(dt) {
-        if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 36);
+        if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 38);
         if (face.calibrateFlash > 0) face.calibrateFlash = Math.max(0, face.calibrateFlash - dt * 2.5);
+        if (state.status === 'fail' && state.failBannerScale < 1) {
+          state.failBannerScale = Math.min(1, state.failBannerScale + dt * 7);
+        }
+        if (state.status === 'win' && state.winBannerScale < 1) {
+          state.winBannerScale = Math.min(1, state.winBannerScale + dt * 7);
+        }
 
+        // Smooth camera follow centered on SpongeBob (with subtle look-ahead!)
+        const p = state.player;
+        const lookAheadX = p.moving ? p.moveDC * 0.22 : 0;
+        const lookAheadY = p.moving ? p.moveDR * 0.22 : 0;
+        const targetCamX = p.wx + lookAheadX;
+        const targetCamY = p.wy + lookAheadY;
+        const camLerp = 1 - Math.exp(-11 * dt);
+        cam.x += (targetCamX - cam.x) * camLerp;
+        cam.y += (targetCamY - cam.y) * camLerp;
+
+        // Particles & Popups
         for (let i = state.particles.length - 1; i >= 0; i--) {
           const pt = state.particles[i];
-          pt.x += pt.vx * dt;
-          pt.y += pt.vy * dt;
-          pt.vy += 260 * dt;
+          pt.wx += pt.vx * dt;
+          pt.wy += pt.vy * dt;
+          pt.vy += 4.5 * dt;
           pt.life -= dt;
           if (pt.life <= 0) state.particles.splice(i, 1);
         }
 
         for (let i = state.popups.length - 1; i >= 0; i--) {
           const pop = state.popups[i];
-          pop.y -= 36 * dt;
+          pop.wy -= 0.9 * dt;
           pop.life -= dt;
           if (pop.life <= 0) state.popups.splice(i, 1);
-        }
-
-        for (let i = state.player.swoosh.length - 1; i >= 0; i--) {
-          state.player.swoosh[i].life -= dt;
-          if (state.player.swoosh[i].life <= 0) state.player.swoosh.splice(i, 1);
-        }
-
-        // Countdown phase (3 - 2 - 1 - GO!)
-        if (state.status === 'countdown') {
-          state.countdown -= dt;
-          const num = Math.ceil(state.countdown / 0.4);
-          if (num !== state.lastCountNum && num >= 1) {
-            state.lastCountNum = num;
-            sfx.tick(false);
-          }
-          if (state.countdown <= 0) {
-            state.status = 'playing';
-            state.goblin.active = false;
-            state.goblin.entered = false;
-            sfx.tick(true);
-          }
-          return;
-        }
-
-        if (state.goblin.chompTimer > 0) {
-          state.goblin.chompTimer = Math.max(0, state.goblin.chompTimer - dt);
         }
 
         if (state.status !== 'playing') return;
@@ -2126,281 +1898,195 @@
           hudTimer.textContent = m + ':' + s;
         }
 
-        updatePlayerContinuous(dt);
+        updatePlayer(dt);
         if (state.status !== 'playing') return;
 
-        // Dramatic Monster Entrance from SpongeBob's EXACT starting tile after head start!
+        // Delayed Chaser Spawn: enters ONLY after player has been running for chaserDelay seconds!
         const g = state.goblin;
-        const p = state.player;
-        if (!g.entered) {
-          g.spawnDelay -= dt;
-          // Wait until timer expires (and give a tiny extra beat if player hasn't stepped off start cell yet)
-          if (g.spawnDelay <= 0 && (p.r !== ROWS - 1 || p.c !== 1 || g.spawnDelay <= -0.9)) {
-            g.entered = true;
+        if (!g.active) {
+          state.chaserDelay -= dt;
+          state.dangerLevel = 0;
+          if (state.chaserDelay <= 0) {
+            // Spawn at original start tile if player is >= 4 tiles away; otherwise pick a safe tile 5-7 steps away
+            let spawnR = state.startR;
+            let spawnC = state.startC;
+            if (Math.hypot(p.wx - (spawnC + 0.5), p.wy - (spawnR + 0.5)) < 4.0) {
+              const distsFromP = bfsDistances(p.r, p.c);
+              let best = null;
+              for (let r = 1; r < GRID_ROWS - 1; r++) {
+                for (let c = 1; c < GRID_COLS - 1; c++) {
+                  const d = distsFromP[r][c];
+                  if (d >= 5 && d <= 8 && !(r === state.exitR && c === state.exitC)) {
+                    best = [r, c];
+                    break;
+                  }
+                }
+                if (best) break;
+              }
+              if (best) { spawnR = best[0]; spawnC = best[1]; }
+            }
+            g.r = spawnR;
+            g.c = spawnC;
+            g.wx = spawnC + 0.5;
+            g.wy = spawnR + 0.5;
+            g.targetR = spawnR;
+            g.targetC = spawnC;
             g.active = true;
-            g.spawnGrace = 0.55;
-            const sp = cellCenter(ROWS - 1, 1);
-            g.r = ROWS - 1;
-            g.c = 1;
-            g.prevR = ROWS - 1;
-            g.prevC = 1;
-            g.x = sp.x;
-            g.y = sp.y;
-            const firstStep = getNextChaseCell(g.r, g.c, p.r, p.c) || pickWanderCell(g);
-            g.nextR = firstStep[0];
-            g.nextC = firstStep[1];
-            sfx.spawn();
-            spawnBurst(sp.x, sp.y, ['#22c55e', '#a855f7', '#fde047'], 18);
-            addPopup(sp.x, sp.y - 16, 'هیولا وارد شد! 🐸', '#f43f5e');
+            g.spawnFlash = 1.0;
+            const next = getNextChaseStep(g.r, g.c, p.r, p.c);
+            if (next) { g.targetR = next[0]; g.targetC = next[1]; }
+            sfx.tick(false);
           }
           return;
         }
 
-        if (g.spawnGrace > 0) g.spawnGrace = Math.max(0, g.spawnGrace - dt);
-        if (g.confused > 0) g.confused = Math.max(0, g.confused - dt);
+        if (g.spawnFlash > 0) g.spawnFlash = Math.max(0, g.spawnFlash - dt * 2.5);
 
-        const gSpeed = p.turbo > 0
-          ? g.speed * 0.35
-          : (p.hidden ? g.speed * 0.82 : (g.alerted ? g.speed * 1.15 : g.speed * 0.96));
-        const tgt = cellCenter(g.nextR, g.nextC);
-        const dx = tgt.x - g.x;
-        const dy = tgt.y - g.y;
+        // Green Pepe Chaser (shortest path BFS along corridors)
+        const gSpd = p.turbo > 0 ? g.speedTiles * 0.38 : g.speedTiles;
+        const tx = g.targetC + 0.5;
+        const ty = g.targetR + 0.5;
+        const dx = tx - g.wx;
+        const dy = ty - g.wy;
         const dist = Math.hypot(dx, dy);
-        const step = gSpeed * dt;
+        const step = gSpd * dt;
 
         if (dist <= step) {
-          g.x = tgt.x;
-          g.y = tgt.y;
-          const oldR = g.r, oldC = g.c;
-          g.r = g.nextR;
-          g.c = g.nextC;
-          g.prevR = oldR;
-          g.prevC = oldC;
-
-          if (p.hidden) {
-            g.alerted = false;
-            g.lastSeenR = -1;
-            g.lastSeenC = -1;
-            const wp = pickWanderCell(g);
-            g.nextR = wp[0];
-            g.nextC = wp[1];
-          } else {
-            const manhattan = Math.abs(g.r - p.r) + Math.abs(g.c - p.c);
-            const seesPlayer = hasLineOfSight(g.r, g.c, p.r, p.c);
-            if (seesPlayer || manhattan <= 3) {
-              g.lastSeenR = p.r;
-              g.lastSeenC = p.c;
-            } else if (g.r === g.lastSeenR && g.c === g.lastSeenC) {
-              g.lastSeenR = -1;
-              g.lastSeenC = -1;
-            }
-
-            // Clever hunter AI: roams & flanks naturally, remembers last seen corner, and tries to cut you off!
-            g.alerted = seesPlayer || manhattan <= 3;
-            let chosen = null;
-            if (seesPlayer || (manhattan <= 4 && Math.random() < 0.82)) {
-              // Cleverly try to intercept 1 cell ahead of SpongeBob's path when possible!
-              let targetR = p.r, targetC = p.c;
-              if (manhattan >= 2 && manhattan <= 4 && Math.random() < 0.45 && canMove(p.r, p.c, p.dirR, p.dirC)) {
-                targetR = p.r + p.dirR;
-                targetC = p.c + p.dirC;
-              }
-              chosen = getNextChaseCell(g.r, g.c, targetR, targetC) || getNextChaseCell(g.r, g.c, p.r, p.c);
-            } else if (g.lastSeenR >= 0 && Math.random() < 0.78) {
-              chosen = getNextChaseCell(g.r, g.c, g.lastSeenR, g.lastSeenC);
-            } else if (Math.random() < 0.48) {
-              chosen = getNextChaseCell(g.r, g.c, p.r, p.c);
-            }
-
-            if (chosen) {
-              g.nextR = chosen[0];
-              g.nextC = chosen[1];
-            } else {
-              const wp = pickWanderCell(g);
-              g.nextR = wp[0];
-              g.nextC = wp[1];
-            }
+          g.wx = tx;
+          g.wy = ty;
+          g.r = g.targetR;
+          g.c = g.targetC;
+          const next = getNextChaseStep(g.r, g.c, p.r, p.c);
+          if (next) {
+            g.targetR = next[0];
+            g.targetC = next[1];
           }
         } else {
-          g.x += (dx / dist) * step;
-          g.y += (dy / dist) * step;
+          g.wx += (dx / dist) * step;
+          g.wy += (dy / dist) * step;
         }
 
-        const playerDist = Math.hypot(p.x - g.x, p.y - g.y);
-        const dangerRange = Math.min(mazeBox.cellW, mazeBox.cellH) * 2.5;
-        state.dangerLevel = (p.turbo > 0 || p.hidden) ? 0 : Math.max(0, 1 - playerDist / dangerRange);
+        const pDist = Math.hypot(p.wx - g.wx, p.wy - g.wy);
+        state.dangerLevel = p.turbo > 0 ? 0 : Math.max(0, 1 - pDist / 3.4);
 
-        if (g.spawnGrace <= 0 && p.turbo <= 0 && !p.hidden && playerDist < Math.min(mazeBox.cellW, mazeBox.cellH) * 0.42) {
+        if (p.turbo <= 0 && pDist < 0.56) {
           state.status = 'fail';
-          state.shake = 16;
-          g.chompTimer = 0.65;
+          state.shake = 18;
+          state.failBannerScale = 0.2;
           sfx.fail();
+          endBadge.textContent = '💀 CAUGHT ON LVL ' + state.level;
+          endBadge.style.borderColor = 'rgba(232, 121, 249, 0.65)';
+          endBadge.style.color = '#f5d0fe';
           endTitle.textContent = 'FAIL!';
-          endTitle.style.color = '#a855f7';
-          endSub.textContent = 'هیولای سبز قورتت داد! دوباره تلاش کن';
-          btnNextOrRetry.textContent = '🔄 تلاش مجدد';
-          setTimeout(() => {
+          endTitle.style.color = '#e879f9';
+          endSub.textContent = 'Pepe caught you!  Survived ' + hudTimer.textContent + '  •  Score ' + hudScore.textContent;
+          btnNextOrRetry.textContent = '🔄 RETRY LEVEL';
+          endModalTimer = setTimeout(() => {
             if (state.status === 'fail') endOverlay.classList.remove('hidden');
-          }, 520);
+          }, 950);
         }
       }
 
       // =========================================================================
-      // PRE-RENDERED 2.5D BRICK MAZE CACHE (Shaded Cartoon Bricks at 60 FPS!)
+      // SINGLE OFFSCREEN BRICK WORLD CACHE (60 FPS Reference-Video Comic Bricks!)
       // =========================================================================
-      const WALL_T = 12;
-      const WALL_H = 18;
+      function rebuildWorldWallCache() {
+        const ts = tileSize;
+        const cw = GRID_COLS * ts;
+        const ch = GRID_ROWS * ts;
 
-      function drawHWallOn(c2d, x1, x2, y) {
-        const w = x2 - x1;
-        // Soft ground shadow
-        c2d.fillStyle = 'rgba(0, 0, 0, 0.30)';
-        c2d.fillRect(x1 + 2, y + WALL_H + 1, w, 5);
+        worldWallCanvas = document.createElement('canvas');
+        worldWallCanvas.width = Math.round(cw * dpr);
+        worldWallCanvas.height = Math.round(ch * dpr);
+        const wCtx = worldWallCanvas.getContext('2d');
+        wCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        // Front 3D shaded terracotta brick face (big bold chunky bricks!)
-        c2d.fillStyle = '#a8432b';
-        c2d.fillRect(x1, y, w, WALL_H);
-        c2d.fillStyle = '#cb593c';
-        c2d.fillRect(x1, y, w, WALL_H * 0.5);
+        const brickRows = 3;
+        const bh = ts / brickRows;
 
-        // Large chunky brick mortar joints
-        c2d.strokeStyle = '#3b1c15';
-        c2d.lineWidth = 1.6;
-        c2d.beginPath();
-        c2d.moveTo(x1, y + WALL_H * 0.5);
-        c2d.lineTo(x2, y + WALL_H * 0.5);
-        for (let bx = x1 + 22; bx < x2 - 4; bx += 24) {
-          c2d.moveTo(bx, y);
-          c2d.lineTo(bx, y + WALL_H * 0.5);
-          c2d.moveTo(bx - 11, y + WALL_H * 0.5);
-          c2d.lineTo(bx - 11, y + WALL_H);
-        }
-        c2d.stroke();
+        // 1. Fill all wall tiles with warm terracotta brick pattern
+        for (let r = 0; r < GRID_ROWS; r++) {
+          for (let c = 0; c < GRID_COLS; c++) {
+            if (grid[r][c] !== 1) continue;
+            const x = c * ts;
+            const y = r * ts;
 
-        // Sunlit chunky top brick cap with bold brick seams
-        c2d.fillStyle = '#e57b59';
-        c2d.fillRect(x1, y - WALL_T * 0.5, w, WALL_T);
-        c2d.fillStyle = 'rgba(255, 238, 215, 0.28)';
-        c2d.fillRect(x1 + 1, y - WALL_T * 0.5 + 1, w - 2, 2.5);
-        c2d.strokeStyle = '#4a2117';
-        c2d.lineWidth = 1.4;
-        c2d.beginPath();
-        for (let bx = x1 + 20; bx < x2 - 4; bx += 24) {
-          c2d.moveTo(bx, y - WALL_T * 0.5);
-          c2d.lineTo(bx, y + WALL_T * 0.5);
-        }
-        c2d.stroke();
+            // Base terracotta brick color
+            wCtx.fillStyle = '#c45b41';
+            wCtx.fillRect(x, y, ts, ts);
 
-        // Bold crisp black cartoon outline (like the viral video!)
-        c2d.strokeStyle = '#111111';
-        c2d.lineWidth = 2.3;
-        c2d.strokeRect(x1, y, w, WALL_H);
-        c2d.strokeRect(x1, y - WALL_T * 0.5, w, WALL_T);
-      }
+            // Subtle brick color variation & mortar lines
+            for (let br = 0; br < brickRows; br++) {
+              const by = y + br * bh;
+              const offset = ((r * brickRows + br) % 2 === 0) ? 0 : ts * 0.5;
 
-      function drawVWallOn(c2d, x, y1, y2) {
-        const h = y2 - y1;
-        c2d.fillStyle = 'rgba(0, 0, 0, 0.26)';
-        c2d.fillRect(x + WALL_T * 0.5, y1 + 3, 5, h + WALL_H * 0.5);
+              // Slight brick highlight on top edge of each brick row
+              wCtx.fillStyle = br % 2 === 0 ? '#cc6247' : '#bb533a';
+              wCtx.fillRect(x, by, ts, bh);
 
-        c2d.fillStyle = '#a8432b';
-        c2d.fillRect(x - WALL_T * 0.5, y1, WALL_T, h + WALL_H);
+              wCtx.fillStyle = 'rgba(255, 225, 200, 0.14)';
+              wCtx.fillRect(x, by, ts, 2);
 
-        c2d.fillStyle = '#e57b59';
-        c2d.fillRect(x - WALL_T * 0.5, y1 - WALL_T * 0.5, WALL_T, h + WALL_T * 0.5);
+              // Horizontal mortar line
+              wCtx.fillStyle = '#3b1e16';
+              wCtx.fillRect(x, by + bh - 1.5, ts, 1.5);
 
-        // Large chunky brick courses along vertical walls
-        c2d.strokeStyle = '#3b1c15';
-        c2d.lineWidth = 1.6;
-        c2d.beginPath();
-        for (let by = y1 + 16; by < y2 + WALL_H - 4; by += 20) {
-          c2d.moveTo(x - WALL_T * 0.5, by);
-          c2d.lineTo(x + WALL_T * 0.5, by);
-        }
-        c2d.stroke();
-
-        c2d.strokeStyle = '#111111';
-        c2d.lineWidth = 2.3;
-        c2d.strokeRect(x - WALL_T * 0.5, y1 - WALL_T * 0.5, WALL_T, h + WALL_H + WALL_T * 0.5);
-      }
-
-      function rebuildMazeCache() {
-        const cw = mazeBox.cellW;
-        const ch = mazeBox.cellH;
-        const ox = mazeBox.x;
-        const oy = mazeBox.y;
-
-        // Top border strip cache
-        topWallCache = document.createElement('canvas');
-        topWallCache.width = Math.round(W * dpr);
-        topWallCache.height = Math.round((oy + WALL_H + 22) * dpr);
-        const tCtx = topWallCache.getContext('2d');
-        tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        for (let c = 0; c < COLS; c++) {
-          if (c !== state.exitCol) {
-            drawHWallOn(tCtx, ox + c * cw, ox + (c + 1) * cw, oy);
-          }
-        }
-
-        // Per-row vertical & bottom horizontal caches for instant painter's sorting!
-        rowWallCaches = [];
-        for (let r = 0; r < ROWS; r++) {
-          const padTop = 14;
-          const stripH = Math.ceil(ch + WALL_H + padTop + 14);
-          const vCan = document.createElement('canvas');
-          vCan.width = Math.round(W * dpr);
-          vCan.height = Math.round(stripH * dpr);
-          const vCtx = vCan.getContext('2d');
-          vCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-          drawVWallOn(vCtx, ox, padTop, padTop + ch);
-          for (let c = 0; c < COLS; c++) {
-            if (cells[r][c].right) {
-              drawVWallOn(vCtx, ox + (c + 1) * cw, padTop, padTop + ch);
+              // Vertical mortar joints
+              const j1 = x + offset;
+              if (j1 > x + 2 && j1 < x + ts - 2) {
+                wCtx.fillRect(j1, by, 1.6, bh);
+              }
+              const j2 = x + ((offset + ts * 0.5) % ts);
+              if (j2 > x + 2 && j2 < x + ts - 2) {
+                wCtx.fillRect(j2, by, 1.6, bh);
+              }
             }
           }
+        }
 
-          const hCan = document.createElement('canvas');
-          hCan.width = Math.round(W * dpr);
-          hCan.height = Math.round((WALL_H + WALL_T + 14) * dpr);
-          const hCtx = hCan.getContext('2d');
-          hCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          for (let c = 0; c < COLS; c++) {
-            if (cells[r][c].bottom) {
-              drawHWallOn(hCtx, ox + c * cw, ox + (c + 1) * cw, WALL_T + 2);
+        // 2. Crisp bold black outlines ONLY on exposed corridor/outer edges (exact comic look from video!)
+        wCtx.strokeStyle = '#09090b';
+        wCtx.lineWidth = Math.max(2.6, ts * 0.048);
+        wCtx.lineCap = 'square';
+        wCtx.beginPath();
+
+        for (let r = 0; r < GRID_ROWS; r++) {
+          for (let c = 0; c < GRID_COLS; c++) {
+            if (grid[r][c] !== 1) continue;
+            const x = c * ts;
+            const y = r * ts;
+
+            if (r === 0 || grid[r - 1][c] === 0) {
+              wCtx.moveTo(x, y); wCtx.lineTo(x + ts, y);
+            }
+            if (r === GRID_ROWS - 1 || grid[r + 1][c] === 0) {
+              wCtx.moveTo(x, y + ts); wCtx.lineTo(x + ts, y + ts);
+            }
+            if (c === 0 || grid[r][c - 1] === 0) {
+              wCtx.moveTo(x, y); wCtx.lineTo(x, y + ts);
+            }
+            if (c === GRID_COLS - 1 || grid[r][c + 1] === 0) {
+              wCtx.moveTo(x + ts, y); wCtx.lineTo(x + ts, y + ts);
             }
           }
-
-          rowWallCaches.push({
-            vCan, hCan,
-            vY: oy + r * ch - padTop,
-            vH: stripH,
-            hY: oy + (r + 1) * ch - (WALL_T + 2),
-            hH: WALL_H + WALL_T + 14
-          });
         }
+        wCtx.stroke();
         wallCacheDirty = false;
       }
 
       // =========================================================================
-      // RENDERING (Zero-Lag GPU Camera + Cached Bricks + Juicy Characters!)
+      // RENDERING (Live Camera + Scrolling Bricks + Expressive Characters)
       // =========================================================================
       function drawBackground() {
         if (cameraActive) {
           if (isRecording && video.readyState >= 2) {
             const vw = video.videoWidth || 480;
             const vh = video.videoHeight || 640;
-            const scale = cameraZoomMode === 'contain'
-              ? Math.min(W / vw, H / vh)
-              : Math.max(W / vw, H / vh);
+            const scale = Math.max(W / vw, H / vh);
             const dw = vw * scale;
             const dh = vh * scale;
             const dx = (W - dw) * 0.5;
             const dy = (H - dh) * 0.5;
-            if (cameraZoomMode === 'contain') {
-              ctx.fillStyle = '#101218';
-              ctx.fillRect(0, 0, W, H);
-            }
             ctx.save();
             if (facingMode === 'user') {
               ctx.translate(W, 0);
@@ -2415,177 +2101,154 @@
           ctx.fillStyle = '#00ff00';
           ctx.fillRect(0, 0, W, H);
         } else {
-          ctx.fillStyle = '#1a1512';
+          // Warm dark studio backdrop when camera is off
+          const grad = ctx.createRadialGradient(W * 0.5, H * 0.42, 30, W * 0.5, H * 0.5, H * 0.7);
+          grad.addColorStop(0, '#2a211c');
+          grad.addColorStop(1, '#0e0c0b');
+          ctx.fillStyle = grad;
           ctx.fillRect(0, 0, W, H);
         }
       }
 
-      function drawExitDoor(t) {
-        const cx = mazeBox.x + (state.exitCol + 0.5) * mazeBox.cellW;
-        const y = mazeBox.y - 8;
-        const s = Math.max(0.72, Math.min(1.0, mazeBox.cellW / 48));
+      function drawRedExitDoor(t) {
+        const pt = worldToScreen(state.exitC + 0.5, state.exitR + 0.5);
+        if (pt.x < -tileSize || pt.x > W + tileSize || pt.y < -tileSize || pt.y > H + tileSize) return;
+
+        const w = tileSize * 0.68;
+        const h = tileSize * 0.88;
 
         ctx.save();
-        ctx.translate(cx, y + 14);
-        ctx.scale(s, s);
+        ctx.translate(pt.x, pt.y);
 
-        // Pulsing golden EXIT glow
-        const pulse = 0.25 + Math.sin(t * 6) * 0.12;
+        // Subtle warm golden glow behind door
+        const pulse = 0.22 + Math.sin(t * 5.5) * 0.1;
         ctx.fillStyle = 'rgba(253, 224, 71, ' + pulse.toFixed(2) + ')';
         ctx.beginPath();
-        ctx.arc(0, 2, 28, 0, Math.PI * 2);
+        ctx.arc(0, 0, tileSize * 0.52, 0, Math.PI * 2);
         ctx.fill();
 
-        const dw = 38, dh = 40;
-        ctx.fillStyle = '#c45b41';
-        ctx.strokeStyle = '#111';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(0, -8, dw * 0.62, Math.PI, 0);
-        ctx.lineTo(dw * 0.62, dh * 0.42);
-        ctx.lineTo(-dw * 0.62, dh * 0.42);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        // Crisp Bright Red Paneled Door (1:1 match to reference video!)
+        ctx.fillStyle = '#ff1e1e';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+        ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
 
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.arc(0, -6, dw * 0.48, Math.PI, 0);
-        ctx.lineTo(dw * 0.48, dh * 0.42);
-        ctx.lineTo(-dw * 0.48, dh * 0.42);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        // Outer door frame trim
+        ctx.strokeStyle = '#b91c1c';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(-w * 0.43, -h * 0.44, w * 0.86, h * 0.88);
 
-        ctx.fillStyle = '#fef3c7';
-        ctx.fillRect(-13, -10, 26, 11);
-        ctx.strokeStyle = '#111';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(-13, -10, 26, 11);
-        ctx.fillStyle = '#b91c1c';
-        ctx.font = '900 8.5px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('EXIT', 0, -1.5);
+        // 2 tall upper panels + 2 compact lower panels
+        ctx.fillStyle = '#ee1818';
+        ctx.strokeStyle = '#991b1b';
+        ctx.lineWidth = 1.5;
+        const pw = w * 0.31;
+        const upperH = h * 0.42;
+        const lowerH = h * 0.24;
+        ctx.fillRect(-w * 0.36, -h * 0.37, pw, upperH);
+        ctx.strokeRect(-w * 0.36, -h * 0.37, pw, upperH);
+        ctx.fillRect(w * 0.05, -h * 0.37, pw, upperH);
+        ctx.strokeRect(w * 0.05, -h * 0.37, pw, upperH);
 
+        ctx.fillRect(-w * 0.36, h * 0.13, pw, lowerH);
+        ctx.strokeRect(-w * 0.36, h * 0.13, pw, lowerH);
+        ctx.fillRect(w * 0.05, h * 0.13, pw, lowerH);
+        ctx.strokeRect(w * 0.05, h * 0.13, pw, lowerH);
+
+        // Left-side door handle (matching reference video)
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(-w * 0.31, h * 0.03, w * 0.14, h * 0.06);
         ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.arc(11, 6, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Bobbing golden arrow pointing to EXIT
-        const bobY = -36 + Math.sin(t * 7) * 4;
-        ctx.fillStyle = '#fde047';
-        ctx.strokeStyle = '#111';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(0, bobY + 9);
-        ctx.lineTo(-7, bobY);
-        ctx.lineTo(7, bobY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        ctx.fillRect(-w * 0.29, h * 0.045, w * 0.09, h * 0.03);
 
         ctx.restore();
       }
 
-      function drawHideSpots(t) {
-        const s = Math.max(0.66, Math.min(1.0, Math.min(mazeBox.cellW, mazeBox.cellH) / 48));
-        for (let i = 0; i < state.hideSpots.length; i++) {
-          const hs = state.hideSpots[i];
-          const pt = cellCenter(hs.r, hs.c);
-          const isUsed = state.player.hidden && state.player.hideSpotIdx === i;
-          const rustle = isUsed ? Math.sin(t * 24) * 1.8 : 0;
+      function drawExitPointerArrow(t) {
+        // Only show subtle edge compass arrow when exit door is OFF-SCREEN!
+        const pt = worldToScreen(state.exitC + 0.5, state.exitR + 0.5);
+        if (pt.x > 24 && pt.x < W - 24 && pt.y > 24 && pt.y < H - 24) return;
 
-          ctx.save();
-          ctx.translate(pt.x + rustle, pt.y + 4);
-          ctx.scale(s, s);
-          ctx.globalAlpha = hs.cooldown > 0 ? 0.42 : 0.96;
+        const ang = Math.atan2(pt.y - H * 0.5, pt.x - W * 0.5);
+        const margin = 38;
+        const rx = W * 0.5 - margin;
+        const ry = H * 0.5 - 92;
+        const cos = Math.cos(ang), sin = Math.sin(ang);
+        const scale = Math.min(
+          Math.abs(cos) > 0.001 ? rx / Math.abs(cos) : 9999,
+          Math.abs(sin) > 0.001 ? ry / Math.abs(sin) : 9999
+        );
+        const ax = W * 0.5 + cos * scale;
+        const ay = H * 0.5 + sin * scale;
 
-          // Lush cartoon green hiding bush
-          ctx.fillStyle = '#15803d';
-          ctx.strokeStyle = '#111';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(-9, 3, 10, 0, Math.PI * 2);
-          ctx.arc(9, 3, 10, 0, Math.PI * 2);
-          ctx.arc(0, -3, 12, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(ang);
+        const bob = Math.sin(t * 7) * 3;
+        ctx.translate(bob, 0);
 
-          ctx.fillStyle = '#22c55e';
-          ctx.beginPath();
-          ctx.arc(-5, -1, 7, 0, Math.PI * 2);
-          ctx.arc(6, 1, 6.5, 0, Math.PI * 2);
-          ctx.fill();
-
-          if (isUsed) {
-            // Nervous peeking SpongeBob eyes + drain timer bar!
-            ctx.fillStyle = '#fff';
-            ctx.beginPath();
-            ctx.arc(-4.5, -2, 3.6, 0, Math.PI * 2);
-            ctx.arc(4.5, -2, 3.6, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#0ea5e9';
-            ctx.beginPath();
-            ctx.arc(-4.5, -2, 1.6, 0, Math.PI * 2);
-            ctx.arc(4.5, -2, 1.6, 0, Math.PI * 2);
-            ctx.fill();
-
-            const pct = Math.max(0, state.player.hideTimer / 2.4);
-            ctx.fillStyle = 'rgba(0,0,0,0.65)';
-            ctx.fillRect(-14, -22, 28, 5);
-            ctx.fillStyle = '#4ade80';
-            ctx.fillRect(-13, -21, 26 * pct, 3);
-          }
-
-          ctx.restore();
-        }
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#111';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(11, 0);
+        ctx.lineTo(-7, -8);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-7, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
 
-      function drawCollectibles(t) {
-        const s = Math.max(0.65, Math.min(1.0, Math.min(mazeBox.cellW, mazeBox.cellH) / 48));
+      function drawArcadeItems(t) {
+        if (styleMode !== 'arcade') return;
+        const s = tileSize / 64;
+
         for (const coin of state.coins) {
           if (coin.collected) continue;
-          const pt = cellCenter(coin.r, coin.c);
-          const bob = Math.sin(t * 5 + coin.r + coin.c) * 2.5;
+          const pt = worldToScreen(coin.c + 0.5, coin.r + 0.5);
+          if (pt.x < -30 || pt.x > W + 30 || pt.y < -30 || pt.y > H + 30) continue;
+          const bob = Math.sin(t * 5 + coin.r + coin.c) * 3;
           ctx.save();
           ctx.translate(pt.x, pt.y + bob);
           ctx.scale(s, s);
           ctx.fillStyle = '#facc15';
           ctx.strokeStyle = '#111';
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(0, 0, 8, 0, Math.PI * 2);
+          ctx.arc(0, 0, 10, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#fef08a';
           ctx.beginPath();
-          ctx.arc(-2, -2, 2.6, 0, Math.PI * 2);
+          ctx.arc(-2.5, -2.5, 3, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
 
-        if (state.powerup && !state.powerup.collected) {
-          const bp = cellCenter(state.powerup.r, state.powerup.c);
-          const bob = Math.sin(t * 7) * 3;
+        for (const pw of state.powerups) {
+          if (pw.collected) continue;
+          const pt = worldToScreen(pw.c + 0.5, pw.r + 0.5);
+          if (pt.x < -30 || pt.x > W + 30 || pt.y < -30 || pt.y > H + 30) continue;
+          const bob = Math.sin(t * 7) * 3.5;
           ctx.save();
-          ctx.translate(bp.x, bp.y + bob);
+          ctx.translate(pt.x, pt.y + bob);
           ctx.scale(s, s);
           ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
           ctx.beginPath();
-          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.arc(0, 0, 17, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = '#38bdf8';
           ctx.strokeStyle = '#111';
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(2, -11);
-          ctx.lineTo(-7, 1);
+          ctx.moveTo(3, -13);
+          ctx.lineTo(-9, 1);
           ctx.lineTo(0, 1);
-          ctx.lineTo(-2, 11);
-          ctx.lineTo(7, -1);
+          ctx.lineTo(-3, 13);
+          ctx.lineTo(9, -1);
           ctx.lineTo(0, -1);
           ctx.closePath();
           ctx.fill();
@@ -2596,333 +2259,294 @@
 
       function drawSpongeCharacter(t) {
         const p = state.player;
-        if (p.hidden) return; // Peeking eyes are drawn inside the bush!
-        // Hide briefly right as the frog chomps down on FAIL!
-        if (state.status === 'fail' && state.goblin.chompTimer < 0.35) return;
-
-        const runPhase = p.moving ? Math.sin(t * (p.turbo > 0 ? 32 : 22)) : Math.sin(t * 5) * 0.25;
-        const bob = Math.abs(runPhase) * 1.8;
-        const x = p.x;
-        const y = p.y - bob;
-
-        // Swoosh / Turbo trail
-        if (p.swoosh.length > 1) {
-          ctx.strokeStyle = p.turbo > 0 ? 'rgba(56, 189, 248, 0.85)' : 'rgba(255, 240, 100, 0.65)';
-          ctx.lineWidth = p.turbo > 0 ? 5.5 : 3.2;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          for (let i = 0; i < p.swoosh.length; i++) {
-            const pt = p.swoosh[i];
-            if (i === 0) ctx.moveTo(pt.x, pt.y + 4);
-            else ctx.lineTo(pt.x, pt.y + 4);
-          }
-          ctx.stroke();
-        }
-
-        const tileSize = Math.max(24, Math.min(mazeBox.cellW, mazeBox.cellH) * 0.78);
-        const charScale = tileSize / 34;
+        const pt = worldToScreen(p.wx, p.wy);
+        const size = tileSize * 0.86;
+        const half = size * 0.5;
 
         ctx.save();
-        ctx.translate(x, y);
-        ctx.scale(charScale, charScale);
+        ctx.translate(pt.x, pt.y);
 
-        if (p.moving && p.dirC !== 0) {
-          ctx.rotate(p.dirC * 0.05);
+        // Iconic Comic Speed Lines trailing behind SpongeBob (just like the reference video!)
+        if (p.speedLines > 0.08 && (p.faceDR !== 0 || p.faceDC !== 0)) {
+          ctx.save();
+          ctx.globalAlpha = p.speedLines * 0.92;
+          const backX = -p.faceDC;
+          const backY = -p.faceDR;
+          const perpX = -backY;
+          const perpY = backX;
+          const offsets = [-0.36, -0.18, 0, 0.18, 0.36];
+          for (let i = 0; i < offsets.length; i++) {
+            const off = offsets[i] * size;
+            const len = size * (0.45 + ((i * 37 + Math.floor(t * 28)) % 4) * 0.14);
+            const sx = backX * (half * 0.85) + perpX * off;
+            const sy = backY * (half * 0.85) + perpY * off;
+            const ex = sx + backX * len;
+            const ey = sy + backY * len;
+
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 4.2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+
+            ctx.strokeStyle = p.turbo > 0 ? '#38bdf8' : '#ffffff';
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
 
         // Turbo aura ring
         if (p.turbo > 0) {
           ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 2.6;
+          ctx.lineWidth = 3.2;
           ctx.beginPath();
-          ctx.roundRect(-20, -20, 40, 40, 6);
+          ctx.arc(0, 0, half * 1.2 + Math.sin(t * 20) * 2.5, 0, Math.PI * 2);
           ctx.stroke();
         }
 
-        // Crisp drop shadow
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
-        ctx.fillRect(-15, -14, 33, 33);
+        // Full Sharp-Cornered Square Yellow Sponge Face (1:1 match to reference video!)
+        const fullS = tileSize * 0.94;
+        const fHalf = fullS * 0.5;
+        const bgGrad = ctx.createRadialGradient(0, -fHalf * 0.2, fullS * 0.1, 0, 0, fullS * 0.72);
+        bgGrad.addColorStop(0, p.turbo > 0 ? '#fef9c3' : '#fff53b');
+        bgGrad.addColorStop(1, '#f5d416');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(-fHalf, -fHalf, fullS, fullS);
 
-        // Iconic Square Yellow SpongeBob Face Tile (matches viral Runaway Sponge video!)
-        ctx.fillStyle = p.turbo > 0 ? '#fef08a' : '#ffe629';
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 2.2;
-        ctx.fillRect(-17, -17, 34, 34);
-        ctx.strokeRect(-17, -17, 34, 34);
-
-        // Subtle warm shading along bottom/right edge
-        ctx.fillStyle = 'rgba(217, 169, 0, 0.25)';
-        ctx.fillRect(-16, 12, 32, 4);
-
-        // Classic olive-yellow sponge pores in corners
-        ctx.fillStyle = '#c5b012';
+        // Subtle olive-yellow sponge pores at corners
+        ctx.fillStyle = 'rgba(180, 148, 8, 0.45)';
         ctx.beginPath();
-        ctx.arc(-12.5, -12.5, 2.3, 0, Math.PI * 2);
-        ctx.arc(12.8, -11.8, 2.0, 0, Math.PI * 2);
-        ctx.arc(-13.2, 11.5, 1.9, 0, Math.PI * 2);
-        ctx.arc(12.2, 12.2, 2.4, 0, Math.PI * 2);
-        ctx.arc(13.5, 2.5, 1.4, 0, Math.PI * 2);
+        ctx.arc(-fullS * 0.37, fullS * 0.34, fullS * 0.065, 0, Math.PI * 2);
+        ctx.arc(fullS * 0.38, fullS * 0.35, fullS * 0.055, 0, Math.PI * 2);
+        ctx.arc(-fullS * 0.4, -fullS * 0.38, fullS * 0.045, 0, Math.PI * 2);
         ctx.fill();
 
-        // Big expressive white eyes (wide & intense like the video!)
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(-5.6, -4.5, 6.2, 0, Math.PI * 2);
-        ctx.arc(5.6, -4.5, 6.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        // Giant touching white cartoon eyes filling upper half!
+        const eyeY = -fullS * 0.14;
+        const eyeX = fullS * 0.21;
+        const eyeRX = fullS * 0.23;
+        const eyeRY = fullS * 0.215;
 
-        // Sky-blue irises + focused black pupils following movement direction
-        const lx = p.dirC * 1.4;
-        const ly = p.dirR * 1.2;
-        ctx.fillStyle = '#22a7f0';
+        ctx.save();
+        // Clip eyes cleanly below the angry V-shaped brows
         ctx.beginPath();
-        ctx.arc(-5.6 + lx, -4.5 + ly, 2.8, 0, Math.PI * 2);
-        ctx.arc(5.6 + lx, -4.5 + ly, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#111111';
-        ctx.beginPath();
-        ctx.arc(-5.6 + lx, -4.5 + ly, 1.35, 0, Math.PI * 2);
-        ctx.arc(5.6 + lx, -4.5 + ly, 1.35, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Sharp furrowed angry V-eyebrows angled inward (exact match to screenshot!)
-        ctx.fillStyle = '#ffe629';
-        ctx.beginPath();
-        ctx.moveTo(-13, -12.5);
-        ctx.lineTo(0, -6.5);
-        ctx.lineTo(13, -12.5);
-        ctx.lineTo(13, -15.5);
-        ctx.lineTo(-13, -15.5);
+        ctx.moveTo(-fHalf, -fullS * 0.38);
+        ctx.lineTo(0, -fullS * 0.23);
+        ctx.lineTo(fHalf, -fullS * 0.38);
+        ctx.lineTo(fHalf, fHalf);
+        ctx.lineTo(-fHalf, fHalf);
         ctx.closePath();
-        ctx.fill();
+        ctx.clip();
 
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 2.3;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-12.2, -11.5);
-        ctx.lineTo(-1.2, -6.8);
-        ctx.moveTo(12.2, -11.5);
-        ctx.lineTo(1.2, -6.8);
-        ctx.stroke();
-
-        // Classic curved yellow nose poking out between eyes
-        ctx.fillStyle = '#ffe629';
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.ellipse(0, -0.5, 2.5, 3.2, 0.15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Grumpy downturned frown line + two iconic big white buck teeth!
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(-9.5, 6.2);
-        ctx.quadraticCurveTo(0, 2.2, 9.5, 6.2);
-        ctx.stroke();
-
-        // Two big square buck teeth hanging from the frown
         ctx.fillStyle = '#ffffff';
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(-5.2, 4.4, 4.2, 5.2);
-        ctx.strokeRect(-5.2, 4.4, 4.2, 5.2);
-        ctx.fillRect(1.0, 4.4, 4.2, 5.2);
-        ctx.strokeRect(1.0, 4.4, 4.2, 5.2);
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = Math.max(1.8, tileSize * 0.032);
+        ctx.beginPath();
+        ctx.ellipse(-eyeX, eyeY, eyeRX, eyeRY, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(eyeX, eyeY, eyeRX, eyeRY, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
 
-        // Live glowing direction arrow around SpongeBob when steering with finger/face
-        if (face.enabled && face.detected && (face.intentDR !== 0 || face.intentDC !== 0)) {
-          ctx.save();
-          ctx.translate(face.intentDC * 23, face.intentDR * 23);
-          ctx.rotate(Math.atan2(face.intentDR, face.intentDC));
-          ctx.fillStyle = '#fde047';
-          ctx.strokeStyle = '#111';
-          ctx.lineWidth = 1.8;
+        // Cyan-blue irises + black pupils + white glint
+        const lx = p.faceDC * fullS * 0.045;
+        const ly = p.faceDR * fullS * 0.04;
+        const irisR = fullS * 0.095;
+        for (const sx of [-eyeX * 0.85, eyeX * 0.85]) {
+          ctx.fillStyle = '#22a7e0';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.moveTo(7, 0);
-          ctx.lineTo(-4, -5.5);
-          ctx.lineTo(-4, 5.5);
-          ctx.closePath();
+          ctx.arc(sx + lx, eyeY + ly, irisR, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          ctx.restore();
+
+          ctx.fillStyle = '#09090b';
+          ctx.beginPath();
+          ctx.arc(sx + lx, eyeY + ly, irisR * 0.52, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(sx + lx - irisR * 0.24, eyeY + ly - irisR * 0.24, irisR * 0.2, 0, Math.PI * 2);
+          ctx.fill();
         }
+        ctx.restore();
+
+        // Bold angry/determined V-shaped eyebrows!
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = Math.max(2.4, tileSize * 0.042);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-fullS * 0.41, -fullS * 0.34);
+        ctx.lineTo(0, -fullS * 0.22);
+        ctx.lineTo(fullS * 0.41, -fullS * 0.34);
+        ctx.stroke();
+
+        // Little curved yellow nose right between bottom of eyes
+        ctx.fillStyle = '#fff53b';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = Math.max(1.6, tileSize * 0.028);
+        ctx.beginPath();
+        ctx.arc(0, fullS * 0.02, fullS * 0.068, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.lineTo(fullS * 0.065, fullS * 0.08);
+        ctx.lineTo(-fullS * 0.065, fullS * 0.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(0, fullS * 0.02, fullS * 0.068, Math.PI * 1.0, Math.PI * 2.0);
+        ctx.stroke();
+
+        // Serious determined mouth line + 2 big square white buck teeth!
+        const mouthY = fullS * 0.19;
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = Math.max(2.0, tileSize * 0.034);
+        ctx.beginPath();
+        ctx.moveTo(-fullS * 0.34, mouthY + fullS * 0.02);
+        ctx.quadraticCurveTo(0, mouthY - fullS * 0.03, fullS * 0.34, mouthY + fullS * 0.04);
+        ctx.stroke();
+
+        const tw = fullS * 0.145;
+        const th = fullS * 0.135;
+        ctx.fillStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1.8, tileSize * 0.032);
+        ctx.fillRect(-tw - fullS * 0.03, mouthY, tw, th);
+        ctx.strokeRect(-tw - fullS * 0.03, mouthY, tw, th);
+        ctx.fillRect(fullS * 0.03, mouthY + fullS * 0.008, tw, th);
+        ctx.strokeRect(fullS * 0.03, mouthY + fullS * 0.008, tw, th);
+
+        // Crisp square border
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-fHalf + 1, -fHalf + 1, fullS - 2, fullS - 2);
 
         ctx.restore();
       }
 
       function drawGoblin(t) {
         const g = state.goblin;
-        if (!g.entered) return;
-        const scared = state.player.turbo > 0;
-        const chomping = g.chompTimer > 0;
-        const wobble = Math.sin(t * (scared ? 10 : 18)) * 1.4;
-        const x = g.x;
-        const y = g.y - Math.abs(wobble);
+        if (!g.active) return;
+        const pt = worldToScreen(g.wx, g.wy);
+        if (pt.x < -tileSize || pt.x > W + tileSize || pt.y < -tileSize || pt.y > H + tileSize) return;
 
-        const tileSize = Math.max(24, Math.min(mazeBox.cellW, mazeBox.cellH) * 0.78);
-        const gScale = tileSize / 34;
+        const scared = state.player.turbo > 0;
+        const fullS = tileSize * 0.94;
+        const fHalf = fullS * 0.5;
+        const popScale = g.spawnFlash > 0 ? (1 + g.spawnFlash * 0.28) : 1;
 
         ctx.save();
-        ctx.translate(x, y);
-        ctx.scale(gScale, gScale);
+        ctx.translate(pt.x, pt.y);
+        ctx.scale(popScale, popScale);
 
-        // Drop shadow
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-        ctx.fillRect(-15, -14, 33, 33);
+        // Exact Pepe-Green Square Tile with Iconic Red Danger Border (1:1 match to reference video!)
+        const greenGrad = ctx.createLinearGradient(0, -fHalf, 0, fHalf);
+        greenGrad.addColorStop(0, scared ? '#60a5fa' : '#58b33b');
+        greenGrad.addColorStop(1, scared ? '#2563eb' : '#3d8b26');
+        ctx.fillStyle = greenGrad;
+        ctx.fillRect(-fHalf, -fHalf, fullS, fullS);
 
-        // Iconic Square Green Frog Monster Tile (Pepe-style with crisp red border like the video!)
-        const skinMain = scared ? '#60a5fa' : '#4a9e2f';
-        const skinDark = scared ? '#2563eb' : '#2e6b1b';
-        const skinLight = scared ? '#93c5fd' : '#6cc24a';
+        // Thick bright RED danger border frame around Pepe (matches reference video!)
+        ctx.strokeStyle = scared ? '#38bdf8' : '#ef4444';
+        ctx.lineWidth = Math.max(3.2, tileSize * 0.058);
+        ctx.strokeRect(-fHalf + 1.5, -fHalf + 1.5, fullS - 3, fullS - 3);
 
-        ctx.fillStyle = skinMain;
-        ctx.strokeStyle = scared ? '#38bdf8' : '#b91c1c';
-        ctx.lineWidth = 2.4;
-        ctx.fillRect(-17, -17, 34, 34);
-        ctx.strokeRect(-17, -17, 34, 34);
+        // Heavy sleepy/sly frog eyelids & wide staring white eyes
+        const eyeY = -fullS * 0.18;
+        const eyeLX = -fullS * 0.21;
+        const eyeRX = fullS * 0.19;
+        const eyeW = fullS * 0.22;
+        const eyeH = fullS * 0.11;
 
-        // Inner dark outline for crisp meme-sticker look
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(-15.5, -15.5, 31, 31);
-
-        // Bulging frog brow ridges on top
-        ctx.fillStyle = skinLight;
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(-6.5, -10.5, 7.2, 4.6, -0.1, 0, Math.PI * 2);
-        ctx.ellipse(6.5, -10.5, 7.2, 4.6, 0.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Heavy hooded squinting frog eyes (exact creepy smug look from screenshots!)
         ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#14330c';
+        ctx.lineWidth = Math.max(1.8, tileSize * 0.032);
         ctx.beginPath();
-        ctx.ellipse(-6.5, -7.8, 5.8, 3.0, 0, 0, Math.PI * 2);
-        ctx.ellipse(6.5, -7.8, 5.8, 3.0, 0, 0, Math.PI * 2);
+        ctx.ellipse(eyeLX, eyeY, eyeW, eyeH, 0.05, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(eyeRX, eyeY + fullS * 0.01, eyeW, eyeH, -0.05, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        // Intense dark frog pupils
-        ctx.fillStyle = (g.alerted && !scared) ? '#991b1b' : '#111111';
+        // Sly dark pupils
+        ctx.fillStyle = '#09090b';
         ctx.beginPath();
-        ctx.arc(-6.0, -7.8, 2.2, 0, Math.PI * 2);
-        ctx.arc(6.0, -7.8, 2.2, 0, Math.PI * 2);
+        ctx.arc(eyeLX + fullS * 0.02, eyeY, fullS * 0.055, 0, Math.PI * 2);
+        ctx.arc(eyeRX - fullS * 0.01, eyeY + fullS * 0.01, fullS * 0.055, 0, Math.PI * 2);
         ctx.fill();
 
-        // Heavy upper eyelids drooping over eyes
-        ctx.fillStyle = skinMain;
+        // Heavy drooping green brow folds above eyes
+        ctx.strokeStyle = '#14330c';
+        ctx.lineWidth = Math.max(2.0, tileSize * 0.035);
         ctx.beginPath();
-        ctx.moveTo(-12.5, -9.5);
-        ctx.quadraticCurveTo(-6.5, -8.0, -0.5, -9.5);
-        ctx.lineTo(-0.5, -12.5);
-        ctx.lineTo(-12.5, -12.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(0.5, -9.5);
-        ctx.quadraticCurveTo(6.5, -8.0, 12.5, -9.5);
-        ctx.lineTo(12.5, -12.5);
-        ctx.lineTo(0.5, -12.5);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 1.7;
-        ctx.beginPath();
-        ctx.moveTo(-12.5, -9.2); ctx.quadraticCurveTo(-6.5, -7.5, -0.6, -9.2);
-        ctx.moveTo(0.6, -9.2); ctx.quadraticCurveTo(6.5, -7.5, 12.5, -9.2);
+        ctx.moveTo(eyeLX - eyeW * 1.05, eyeY - eyeH * 0.8);
+        ctx.quadraticCurveTo(eyeLX, eyeY - eyeH * 1.7, eyeLX + eyeW * 1.05, eyeY - eyeH * 0.7);
+        ctx.moveTo(eyeRX - eyeW * 1.05, eyeY - eyeH * 0.7);
+        ctx.quadraticCurveTo(eyeRX, eyeY - eyeH * 1.7, eyeRX + eyeW * 1.05, eyeY - eyeH * 0.7);
         ctx.stroke();
 
-        // Cheek creases
-        ctx.strokeStyle = skinDark;
+        // Rounded Pepe frog cheek/nose fold below eyes
+        ctx.strokeStyle = '#1a4210';
+        ctx.lineWidth = Math.max(1.8, tileSize * 0.03);
+        ctx.beginPath();
+        ctx.moveTo(-fullS * 0.22, -fullS * 0.04);
+        ctx.quadraticCurveTo(-fullS * 0.34, fullS * 0.04, -fullS * 0.14, fullS * 0.09);
+        ctx.quadraticCurveTo(fullS * 0.02, fullS * 0.12, fullS * 0.16, fullS * 0.09);
+        ctx.stroke();
+
+        // MASSIVE Maroon-Lipped Clenched White Toothy Grin across bottom half!
+        const mouthY = fullS * 0.25;
+        const mouthRX = fullS * 0.40;
+        const mouthRY = fullS * 0.155;
+
+        // Thick brownish-maroon lips outline
+        ctx.fillStyle = '#7c2d12';
+        ctx.strokeStyle = '#270e05';
+        ctx.lineWidth = Math.max(1.8, tileSize * 0.03);
+        ctx.beginPath();
+        ctx.ellipse(0, mouthY, mouthRX, mouthRY, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Bright white clenched teeth interior
+        const teethRX = mouthRX * 0.84;
+        const teethRY = mouthRY * 0.68;
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(0, mouthY, teethRX, teethRY, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.clip();
+
+        // Teeth grid lines (horizontal bite line + vertical tooth separations)
+        ctx.strokeStyle = '#3f3f46';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(-11.5, 2, 4, -0.8, 0.9);
+        ctx.moveTo(-teethRX, mouthY);
+        ctx.lineTo(teethRX, mouthY);
+        for (let i = -3; i <= 3; i++) {
+          const tx = i * (teethRX / 3.6);
+          ctx.moveTo(tx, mouthY - teethRY);
+          ctx.lineTo(tx, mouthY + teethRY);
+        }
         ctx.stroke();
+        ctx.restore();
+
+        // Crisp teeth border
+        ctx.strokeStyle = '#270e05';
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(11.5, 2, 4, Math.PI - 0.9, Math.PI + 0.8);
+        ctx.ellipse(0, mouthY, teethRX, teethRY, 0, 0, Math.PI * 2);
         ctx.stroke();
-
-        // Giant Creepy Wide White-Toothed Grin (or Wide Open Chomp Mouth!)
-        if (chomping) {
-          // Dark open frog mouth + HUGE chomping white teeth biting above (matches 1000214659.jpg!)
-          ctx.fillStyle = '#451a03';
-          ctx.strokeStyle = '#111111';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.ellipse(0, 6.5, 12.5, 6.5, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          // Giant chomping bite jaws popping right above the frog!
-          const biteSnap = Math.sin(g.chompTimer * 24) * 3;
-          ctx.save();
-          ctx.translate(0, -24 + biteSnap);
-          ctx.fillStyle = '#7c2d12';
-          ctx.strokeStyle = '#111111';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.roundRect(-18, -10, 36, 20, 6);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#ffffff';
-          for (let tx = -15; tx <= 10; tx += 6) {
-            ctx.fillRect(tx, -8, 5.2, 8);
-            ctx.strokeRect(tx, -8, 5.2, 8);
-            ctx.fillRect(tx, 0.5, 5.2, 7.5);
-            ctx.strokeRect(tx, 0.5, 5.2, 7.5);
-          }
-          ctx.restore();
-        } else {
-          // Classic wide red-lipped creepy frog grin packed with blocky white teeth!
-          ctx.fillStyle = '#991b1b';
-          ctx.strokeStyle = '#111111';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.ellipse(0, 6.2, 13, 6.2, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          // Blocky white teeth grid
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.ellipse(0, 6.2, 11.2, 4.4, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#222222';
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.moveTo(-11, 6.2); ctx.lineTo(11, 6.2);
-          for (let tx = -7.5; tx <= 7.5; tx += 3.75) {
-            ctx.moveTo(tx, 2.2); ctx.lineTo(tx, 10.2);
-          }
-          ctx.stroke();
-        }
-
-        // Alert "!" when monster spots you, or "?" when wandering/confused!
-        if (state.player.hidden || g.confused > 0) {
-          ctx.font = '900 18px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.lineWidth = 3.5;
-          ctx.strokeStyle = '#111';
-          ctx.strokeText('?', 0, -21);
-          ctx.fillStyle = '#fde047';
-          ctx.fillText('?', 0, -21);
-        } else if (g.alerted && !scared && !chomping) {
-          ctx.font = '900 16px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.lineWidth = 3.2;
-          ctx.strokeStyle = '#111';
-          ctx.strokeText('!', 0, -21);
-          ctx.fillStyle = '#ef4444';
-          ctx.fillText('!', 0, -21);
-        }
 
         ctx.restore();
       }
@@ -2934,8 +2558,7 @@
         ctx.fillStyle = 'rgba(14, 17, 26, 0.8)';
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
         ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(cx - 46, 12, 92, 28, 14);
+        drawRoundedRect(ctx, cx - 46, 12, 92, 28, 14);
         ctx.fill();
         ctx.stroke();
 
@@ -2962,139 +2585,141 @@
         ctx.strokeText(lvlStr, cx, 72);
         ctx.fillStyle = '#fde047';
         ctx.fillText(lvlStr, cx, 72);
-
-        if (state.status === 'win' || state.status === 'fail') {
-          ctx.font = '900 34px system-ui, sans-serif';
-          ctx.lineWidth = 5;
-          const banner = state.status === 'win' ? 'YOU WIN!' : 'FAIL!';
-          ctx.strokeText(banner, cx, H * 0.5);
-          ctx.fillStyle = state.status === 'win' ? '#34d399' : '#f43f5e';
-          ctx.fillText(banner, cx, H * 0.5);
-        }
         ctx.restore();
       }
 
-      function drawMazeScene(t) {
-        if (wallCacheDirty) rebuildMazeCache();
+      function drawScene(t) {
+        if (wallCacheDirty) rebuildWorldWallCache();
 
         ctx.save();
         if (state.shake > 0) {
           ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
         }
 
-        // Subtle danger crimson edge pulse when Goblin closes in!
-        if (state.dangerLevel > 0.12 && state.status === 'playing') {
-          const alpha = state.dangerLevel * (0.28 + Math.sin(t * 14) * 0.12);
+        // 1. Draw the ENTIRE scrolling brick maze in ONE GPU blit!
+        if (worldWallCanvas) {
+          const origin = worldToScreen(0, 0);
+          ctx.drawImage(
+            worldWallCanvas,
+            origin.x,
+            origin.y,
+            GRID_COLS * tileSize,
+            GRID_ROWS * tileSize
+          );
+        }
+
+        // 2. Red Exit Door + Optional Arcade Items
+        drawRedExitDoor(t);
+        drawArcadeItems(t);
+
+        // 3. Characters (Goblin & SpongeBob)
+        drawGoblin(t);
+        drawSpongeCharacter(t);
+
+        // 4. Subtle Off-Screen Exit Direction Arrow
+        if (state.status === 'playing') {
+          drawExitPointerArrow(t);
+        }
+
+        // 5. Danger Crimson Pulse when Goblin closes in
+        if (state.dangerLevel > 0.18 && state.status === 'playing') {
+          const alpha = state.dangerLevel * (0.26 + Math.sin(t * 14) * 0.11);
           ctx.strokeStyle = 'rgba(239, 68, 68, ' + alpha.toFixed(2) + ')';
-          ctx.lineWidth = 14;
+          ctx.lineWidth = 12;
           ctx.strokeRect(0, 0, W, H);
         }
 
-        // Glowing Monster Entrance Portal at SpongeBob's exact starting cell before monster bursts in!
-        if (state.status === 'playing' && !state.goblin.entered) {
-          const sp = cellCenter(ROWS - 1, 1);
-          const pR = 14 + Math.sin(t * 14) * 3;
+        // 6. Head-Start Pill while player runs ahead before Pepe spawns!
+        if (state.status === 'playing' && !state.goblin.active && state.chaserDelay > 0) {
+          const secs = Math.ceil(state.chaserDelay);
           ctx.save();
-          ctx.fillStyle = 'rgba(168, 85, 247, 0.35)';
-          ctx.strokeStyle = '#c084fc';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.arc(sp.x, sp.y, pR, 0, Math.PI * 2);
+          ctx.font = '900 14px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          const label = '😈 ' + secs + '...';
+          const tw = 74;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2;
+          drawRoundedRect(ctx, W * 0.5 - tw * 0.5, 86, tw, 26, 13);
           ctx.fill();
           ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(label, W * 0.5, 104);
           ctx.restore();
         }
 
-        // Top cached brick wall + glowing EXIT door
-        if (topWallCache) {
-          ctx.drawImage(topWallCache, 0, 0, W, topWallCache.height / dpr);
-        }
-        drawExitDoor(t);
-        drawCollectibles(t);
-        drawHideSpots(t);
-
-        const gRow = Math.max(0, Math.min(ROWS - 1, Math.floor((state.goblin.y - mazeBox.y) / mazeBox.cellH)));
-        const pRow = Math.max(0, Math.min(ROWS - 1, Math.floor((state.player.y - mazeBox.y) / mazeBox.cellH)));
-
-        // Ultra-fast per-row cached brick strips with true 2.5D painter's sorting!
-        for (let r = 0; r < ROWS; r++) {
-          const rc = rowWallCaches[r];
-          ctx.drawImage(rc.vCan, 0, rc.vY, W, rc.vH);
-          if (gRow === r) drawGoblin(t);
-          if (pRow === r) drawSpongeCharacter(t);
-          ctx.drawImage(rc.hCan, 0, rc.hY, W, rc.hH);
-        }
-
-        // Countdown overlay ("3", "2", "1")
-        if (state.status === 'countdown') {
-          const num = Math.max(1, Math.ceil(state.countdown / 0.4));
+        // 7. Big Comic "FAIL!" & "ESCAPED!" Splash Banners (Baked into Video Recordings!)
+        if (state.status === 'fail') {
           ctx.save();
+          ctx.translate(W * 0.5, H * 0.25);
+          ctx.rotate(-0.07);
+          const sc = state.failBannerScale;
+          ctx.scale(sc, sc);
           ctx.font = '900 72px system-ui, sans-serif';
           ctx.textAlign = 'center';
-          ctx.lineWidth = 7;
-          ctx.strokeStyle = '#111';
-          ctx.strokeText(String(num), W * 0.5, mazeBox.y + mazeBox.h * 0.48);
+          ctx.lineWidth = 11;
+          ctx.strokeStyle = '#09090b';
+          ctx.strokeText('FAIL!', 0, 0);
+          ctx.fillStyle = '#d946ef';
+          ctx.fillText('FAIL!', 0, 0);
+
+          // Punchy sub-banner
+          ctx.font = '900 18px system-ui, sans-serif';
+          ctx.lineWidth = 5;
+          ctx.strokeText('CAUGHT BY PEPE 💀', 0, 32);
           ctx.fillStyle = '#fde047';
-          ctx.fillText(String(num), W * 0.5, mazeBox.y + mazeBox.h * 0.48);
+          ctx.fillText('CAUGHT BY PEPE 💀', 0, 32);
+          ctx.restore();
+        } else if (state.status === 'win') {
+          ctx.save();
+          ctx.translate(W * 0.5, H * 0.25);
+          ctx.rotate(-0.04);
+          const sc = state.winBannerScale;
+          ctx.scale(sc, sc);
+          ctx.font = '900 58px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 10;
+          ctx.strokeStyle = '#09090b';
+          ctx.strokeText('ESCAPED!', 0, 0);
+          ctx.fillStyle = '#34d399';
+          ctx.fillText('ESCAPED!', 0, 0);
+
+          ctx.font = '900 18px system-ui, sans-serif';
+          ctx.lineWidth = 5;
+          ctx.strokeText('LEVEL ' + state.level + ' CLEAR  •  +' + state.lastBonus + ' PTS 🔥', 0, 32);
+          ctx.fillStyle = '#fde047';
+          ctx.fillText('LEVEL ' + state.level + ' CLEAR  •  +' + state.lastBonus + ' PTS 🔥', 0, 32);
           ctx.restore();
         }
 
-        // Calibration flash ring
+        // 8. Calibration Flash Ring
         if (face.calibrateFlash > 0) {
           ctx.strokeStyle = 'rgba(52, 211, 153, ' + face.calibrateFlash.toFixed(2) + ')';
           ctx.lineWidth = 4;
           ctx.beginPath();
-          ctx.arc(W * 0.5, H * 0.22, 28 + (1 - face.calibrateFlash) * 30, 0, Math.PI * 2);
+          ctx.arc(W * 0.5, H * 0.24, 28 + (1 - face.calibrateFlash) * 30, 0, Math.PI * 2);
           ctx.stroke();
         }
 
-        // Floating Score Popups
-        ctx.font = '900 14px system-ui, sans-serif';
+        // 9. Floating Score Popups
+        ctx.font = '900 15px system-ui, sans-serif';
         ctx.textAlign = 'center';
         for (const pop of state.popups) {
+          const pt = worldToScreen(pop.wx, pop.wy);
           ctx.globalAlpha = Math.min(1, pop.life * 1.4);
-          ctx.lineWidth = 3;
+          ctx.lineWidth = 3.5;
           ctx.strokeStyle = '#111';
-          ctx.strokeText(pop.text, pop.x, pop.y);
+          ctx.strokeText(pop.text, pt.x, pt.y);
           ctx.fillStyle = pop.color;
-          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.fillText(pop.text, pt.x, pt.y);
         }
         ctx.globalAlpha = 1;
 
-        // Burst Particles & Confetti
+        // 10. Burst Particles & Confetti
         for (const pt of state.particles) {
+          const sp = worldToScreen(pt.wx, pt.wy);
           ctx.fillStyle = pt.color;
-          ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
-        }
-
-        // Sleek glowing live mid-air joystick anchor + tether + Index Finger Tip ring!
-        if (controlMode === 'finger' && face.detected && face.fingerScreenX >= 0) {
-          ctx.save();
-          if (face.anchorScreenX >= 0) {
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-            ctx.lineWidth = 1.6;
-            ctx.setLineDash([4, 4]);
-            ctx.beginPath();
-            ctx.arc(face.anchorScreenX, face.anchorScreenY, 20, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            ctx.moveTo(face.anchorScreenX, face.anchorScreenY);
-            ctx.lineTo(face.fingerScreenX, face.fingerScreenY);
-            ctx.stroke();
-          }
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(face.fingerScreenX, face.fingerScreenY, 13 + Math.sin(t * 10) * 2, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = '#fde047';
-          ctx.beginPath();
-          ctx.arc(face.fingerScreenX, face.fingerScreenY, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          ctx.fillRect(sp.x, sp.y, pt.size, pt.size);
         }
 
         ctx.restore();
@@ -3112,64 +2737,50 @@
         processFaceTracking(ts);
         drawBackground();
         update(dt);
-        drawMazeScene(ts * 0.001);
+        drawScene(ts * 0.001);
         drawRecordingHUD();
 
         rafId = requestAnimationFrame(loop);
       }
 
       // =========================================================================
-      // SWIPE, KEYBOARD & D-PAD INPUTS
+      // RESPONSIVE SWIPE, KEYBOARD & D-PAD INPUTS
       // =========================================================================
       let touchStartX = 0, touchStartY = 0, swiping = false;
+
       canvas.addEventListener('pointerdown', (e) => {
+        ensureAudio();
         touchStartX = e.clientX;
         touchStartY = e.clientY;
         swiping = true;
       }, { passive: true });
 
       canvas.addEventListener('pointermove', (e) => {
-        if (!swiping || state.status !== 'playing') return;
+        if (!swiping) return;
         const dx = e.clientX - touchStartX;
         const dy = e.clientY - touchStartY;
-        if (Math.hypot(dx, dy) >= 9) {
+        if (Math.hypot(dx, dy) >= 14) {
           touchStartX = e.clientX;
           touchStartY = e.clientY;
-          if (Math.abs(dx) > Math.abs(dy)) setManualInput(0, dx > 0 ? 1 : -1, false);
-          else setManualInput(dy > 0 ? 1 : -1, 0, false);
+          if (Math.abs(dx) > Math.abs(dy)) queueDirection(0, dx > 0 ? 1 : -1, false);
+          else queueDirection(dy > 0 ? 1 : -1, 0, false);
         }
       }, { passive: true });
 
-      canvas.addEventListener('pointerup', () => {
-        swiping = false;
-        // Stop immediately on finger release so player can duck into hiding bushes with zero lag!
-        if (inputSource === 'manual' && !keysHeld) {
-          manualHoldTimer = 0.08;
-        }
-      }, { passive: true });
+      canvas.addEventListener('pointerup', () => { swiping = false; }, { passive: true });
+      canvas.addEventListener('pointercancel', () => { swiping = false; }, { passive: true });
 
-      let keysHeld = false;
       window.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); keysHeld = true; setManualInput(-1, 0, false); }
-        else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); keysHeld = true; setManualInput(1, 0, false); }
-        else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); keysHeld = true; setManualInput(0, -1, false); }
-        else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); keysHeld = true; setManualInput(0, 1, false); }
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); queueDirection(-1, 0, false); }
+        else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); queueDirection(1, 0, false); }
+        else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); queueDirection(0, -1, false); }
+        else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); queueDirection(0, 1, false); }
         else if (e.key === 'c' || e.key === 'C') { calibrateFaceNow(true); }
-      });
-
-      window.addEventListener('keyup', (e) => {
-        if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','W','a','A','s','S','d','D'].includes(e.key)) {
-          keysHeld = false;
-          if (inputSource === 'manual') { inputDR = 0; inputDC = 0; }
-        }
       });
 
       function bindPad(id, dr, dc) {
         const el = document.getElementById(id);
-        el.addEventListener('pointerdown', () => { keysHeld = true; setManualInput(dr, dc, false); });
-        el.addEventListener('pointerup', () => { keysHeld = false; inputDR = 0; inputDC = 0; });
-        el.addEventListener('pointerleave', () => { if (keysHeld) { keysHeld = false; inputDR = 0; inputDC = 0; } });
-        el.addEventListener('click', () => setManualInput(dr, dc, false));
+        el.addEventListener('pointerdown', (e) => { e.preventDefault(); queueDirection(dr, dc, false); });
       }
       bindPad('padUp', -1, 0);
       bindPad('padDown', 1, 0);
@@ -3179,54 +2790,43 @@
       // =========================================================================
       // UI CONTROLS & MODE SELECTORS
       // =========================================================================
-      function syncLayoutUI() {
-        lblLayout.textContent = layoutMode === 'faceTop' ? 'چهره بالا' : 'تمام AR';
-        btnLayout.classList.toggle('active', layoutMode === 'faceTop');
-        document.querySelectorAll('#layoutGroup .opt-btn').forEach(b => {
-          b.classList.toggle('selected', b.dataset.layout === layoutMode);
-        });
-        updateLayout();
-      }
-
       function syncControlModeUI() {
-        face.enabled = (controlMode !== 'swipe');
+        face.enabled = (controlMode === 'face');
         btnFaceToggle.classList.toggle('active', face.enabled);
-        lblFace.textContent = controlMode === 'finger' ? 'انگشت ☝️' : (controlMode === 'face' ? 'صورت 🎯' : 'لمسی 👆');
-        verticalHint.textContent = controlMode === 'finger'
-          ? '⬅ FINGER IN AIR ➡'
-          : (controlMode === 'face' ? '⬅ HEAD TO MOVE ➡' : '⬅ SWIPE TO MOVE ➡');
-        btnStartCam.textContent = controlMode === 'finger'
-          ? '☝️ شروع با دوربین و انگشت در هوا'
-          : (controlMode === 'face' ? '🤳 شروع با دوربین سلفی و صورت' : '📷 شروع روی دوربین زنده');
-        if (controlMode === 'swipe') {
-          faceRadar.classList.add('hidden');
-        } else if (cameraActive) {
-          calibrateFaceNow(false);
-          if (controlMode === 'finger') initHandLandmarker();
-          else initFaceLandmarker();
-        }
+        lblFace.textContent = face.enabled ? 'صورت روشن' : 'لمسی';
+        verticalHint.textContent = face.enabled ? 'Head / Swipe' : 'Swipe to move';
+        if (!face.enabled) faceRadar.classList.add('hidden');
+        else if (cameraActive) initFaceLandmarker();
         updateBgLabel();
       }
 
-      document.querySelectorAll('#layoutGroup .opt-btn').forEach(btn => {
-        btn.addEventListener('click', () => { layoutMode = btn.dataset.layout; syncLayoutUI(); });
-      });
+      function syncStyleUI() {
+        btnExtras.classList.toggle('active', styleMode === 'arcade');
+        lblExtras.textContent = styleMode === 'arcade' ? 'آرکید ⚡' : 'کلاسیک خالص';
+        document.querySelectorAll('#styleGroup .opt-btn').forEach(b => {
+          b.classList.toggle('selected', b.dataset.style === styleMode);
+        });
+      }
+
+      function syncZoomUI() {
+        lblZoom.textContent = zoomMode === 'close' ? 'دوربین نزدیک' : 'دوربین متوسط';
+        btnZoom.classList.toggle('active', zoomMode === 'close');
+        updateLayout();
+      }
 
       document.querySelectorAll('#controlGroup .opt-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           document.querySelectorAll('#controlGroup .opt-btn').forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
           controlMode = btn.dataset.ctrl;
-          facingMode = controlMode === 'swipe' ? 'environment' : 'user';
           syncControlModeUI();
         });
       });
 
-      document.querySelectorAll('#sensGroup .opt-btn').forEach(btn => {
+      document.querySelectorAll('#styleGroup .opt-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          document.querySelectorAll('#sensGroup .opt-btn').forEach(b => b.classList.remove('selected'));
-          btn.classList.add('selected');
-          sensPreset = btn.dataset.sens;
+          styleMode = btn.dataset.style;
+          syncStyleUI();
         });
       });
 
@@ -3239,9 +2839,16 @@
       });
 
       btnStartCam.addEventListener('click', async () => {
-        await startCamera();
-        startGame(true);
+        if (startBusy) return;
+        startBusy = true;
+        try {
+          await startCamera();
+          startGame(true);
+        } finally {
+          startBusy = false;
+        }
       });
+
       btnStartPlain.addEventListener('click', () => startGame(true));
 
       btnNextOrRetry.addEventListener('click', () => {
@@ -3250,9 +2857,26 @@
       });
 
       btnMenu.addEventListener('click', () => {
+        if (endModalTimer) { clearTimeout(endModalTimer); endModalTimer = null; }
         state.status = 'idle';
         endOverlay.classList.add('hidden');
         startOverlay.classList.remove('hidden');
+      });
+
+      btnCleanFilm.addEventListener('click', () => {
+        moreDrawer.classList.add('hidden');
+        stage.classList.add('clean-film');
+        showToast('حالت فیلم‌برداری تمیز فعال شد (✕ برای بازگشت)');
+      });
+
+      btnExitClean.addEventListener('click', () => {
+        stage.classList.remove('clean-film');
+      });
+
+      btnZoom.addEventListener('click', () => {
+        zoomMode = zoomMode === 'close' ? 'medium' : 'close';
+        syncZoomUI();
+        showToast(zoomMode === 'close' ? 'نمای نزدیک (مثل ویدیو مرجع) 🎬' : 'نمای متوسط ماز 🔍');
       });
 
       btnMore.addEventListener('click', () => {
@@ -3260,31 +2884,23 @@
         btnMore.classList.toggle('active', !moreDrawer.classList.contains('hidden'));
       });
 
-      btnLayout.addEventListener('click', () => {
-        layoutMode = layoutMode === 'faceTop' ? 'fullAR' : 'faceTop';
-        syncLayoutUI();
-        showToast(layoutMode === 'faceTop' ? 'چهره بالا + ماز پایین 🎬' : 'ماز شفاف روی کل دوربین 🧱');
-      });
-
       btnFaceToggle.addEventListener('click', () => {
-        controlMode = controlMode === 'finger' ? 'face' : (controlMode === 'face' ? 'swipe' : 'finger');
+        controlMode = face.enabled ? 'swipe' : 'face';
         document.querySelectorAll('#controlGroup .opt-btn').forEach(b => {
           b.classList.toggle('selected', b.dataset.ctrl === controlMode);
         });
         syncControlModeUI();
-        const msg = controlMode === 'finger' ? 'کنترل با انگشت در هوا فعال شد ☝️'
-          : (controlMode === 'face' ? 'کنترل با حرکت صورت فعال شد 🎯' : 'حالت لمسی (Swipe) فعال شد 👆');
-        showToast(msg);
+        showToast(face.enabled ? 'کنترل صورت روشن شد 🎯' : 'حالت سوایپ لمسی فعال شد 👆');
+      });
+
+      btnExtras.addEventListener('click', () => {
+        styleMode = styleMode === 'pure' ? 'arcade' : 'pure';
+        syncStyleUI();
+        showToast(styleMode === 'pure' ? 'حالت کلاسیک خالص (مثل ویدیو مرجع) 🧱' : 'حالت آرکید با سکه و توربو ⚡');
       });
 
       btnCalibrate.addEventListener('click', () => calibrateFaceNow(true));
       faceRadar.addEventListener('click', () => calibrateFaceNow(true));
-
-      btnFrame.addEventListener('click', () => {
-        cameraZoomMode = cameraZoomMode === 'cover' ? 'contain' : 'cover';
-        updateFrameButtonUI();
-        showToast(cameraZoomMode === 'contain' ? 'نمای کامل بدون کراپ' : 'نمای تمام‌صفحه');
-      });
 
       btnCamera.addEventListener('click', () => {
         if (cameraActive) { stopCamera(); showToast('دوربین خاموش شد'); }
@@ -3318,8 +2934,8 @@
 
       window.addEventListener('resize', updateLayout);
       window.addEventListener('load', () => {
-        syncLayoutUI();
-        updateFrameButtonUI();
+        syncZoomUI();
+        syncStyleUI();
         syncControlModeUI();
         setupLevel(1);
         if (rafId) cancelAnimationFrame(rafId);
