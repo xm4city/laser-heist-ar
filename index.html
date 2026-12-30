@@ -674,7 +674,7 @@
         <span class="side-label">بیشتر</span>
 
         <div id="moreDrawer" class="more-drawer hidden">
-          <button id="btnFaceToggle" class="side-btn" title="کنترل با حرکت صورت" aria-label="کنترل صورت">
+          <button id="btnFaceToggle" class="side-btn active" title="تغییر کنترل (انگشت / صورت / لمسی)" aria-label="روش کنترل">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9"></circle>
               <path d="M9 10h.01"></path>
@@ -682,9 +682,9 @@
               <path d="M9 15c1.5 1.2 4.5 1.2 6 0"></path>
             </svg>
           </button>
-          <span id="lblFace" class="side-label">لمسی</span>
+          <span id="lblFace" class="side-label">انگشت ☝️</span>
 
-          <button id="btnCalibrate" class="side-btn" title="تنظیم مرکز صورت" aria-label="مرکز صورت">
+          <button id="btnCalibrate" class="side-btn" title="تنظیم مرکز انگشت / صورت" aria-label="مرکز کنترل">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="8"></circle>
               <circle cx="12" cy="12" r="2.5"></circle>
@@ -755,10 +755,11 @@
             با هر حرکتت، ماز آجری بزرگ روی دوربین سلفی همراه باب‌اسفنجی حرکت می‌کنه تا فقط مسیر جلوت رو ببینی! از گابلین سبز فرار کن و خودت رو به <strong>در قرمز EXIT</strong> برسون.
           </p>
 
-          <div class="opt-label">روش کنترل:</div>
+          <div class="opt-label">روش کنترل (سوایپ لمسی همیشه فعاله):</div>
           <div class="opt-group" id="controlGroup">
-            <button class="opt-btn selected" data-ctrl="swipe">سوایپ سریع (مثل ویدیو) 👆</button>
-            <button class="opt-btn" data-ctrl="face">حرکت سر / صورت 🎯</button>
+            <button class="opt-btn selected" data-ctrl="finger">انگشت در هوا ☝️</button>
+            <button class="opt-btn" data-ctrl="face">حرکت سر 🎯</button>
+            <button class="opt-btn" data-ctrl="swipe">لمسی 👆</button>
           </div>
 
           <div class="opt-label">سبک بازی و آیتم‌ها:</div>
@@ -1028,7 +1029,7 @@
       // =========================================================================
       let cameraActive = false;
       let greenScreen = false;
-      let controlMode = 'swipe'; // 'swipe' | 'face'
+      let controlMode = 'finger'; // 'finger' | 'face' | 'swipe'
       let styleMode = 'pure';    // 'pure' (like reference video) | 'arcade' (coins + turbo)
       let speedPreset = 'normal';
       let facingMode = 'user';
@@ -1040,7 +1041,8 @@
       function updateBgLabel() {
         if (cameraActive) {
           const camTxt = facingMode === 'user' ? 'سلفی زنده' : 'دوربین عقب';
-          bgModeLabel.textContent = (face.enabled ? '🎯 صورت • ' : '') + camTxt;
+          const modeTag = controlMode === 'finger' ? '☝️ انگشت • ' : (controlMode === 'face' ? '🎯 صورت • ' : '');
+          bgModeLabel.textContent = modeTag + camTxt;
         } else if (greenScreen) {
           bgModeLabel.textContent = 'پرده سبز (CapCut)';
         } else {
@@ -1109,18 +1111,20 @@
           lblGreen.textContent = 'پرده سبز';
           updateBgLabel();
 
+          face.lastVideoTime = -1;
+          face.lastDetectMs = 0;
           if (face.enabled) {
             calibrateFaceNow(false);
-            initFaceLandmarker();
+            initActiveTracker();
           }
 
           showToast(facingMode === 'user' ? 'دوربین سلفی آماده شد 🤳' : 'دوربین عقب فعال شد 📷');
-          cameraBusy = false;
           return true;
         } catch (e) {
-          cameraBusy = false;
           showToast('اجازه دوربین داده نشد؛ بدون دوربین هم می‌توانید بازی کنید. اگر در تلگرام هستید، از منوی بالا «Open in Chrome / Safari» را بزنید.', 6500);
           return false;
+        } finally {
+          cameraBusy = false;
         }
       }
 
@@ -1135,19 +1139,45 @@
         btnCamera.classList.remove('active');
         lblCamera.textContent = 'دوربین';
         face.detected = false;
+        face.fingerScreenX = -1;
+        face.fingerScreenY = -1;
+        face.anchorScreenX = -1;
+        face.anchorScreenY = -1;
+        face.handLostMs = 0;
         faceRadar.classList.add('hidden');
         updateBgLabel();
       }
 
       // =========================================================================
-      // OPTIONAL 4-WAY FACE TRACKING (MediaPipe Face Landmarker)
+      // 4-WAY TRACKING ENGINE: Air Index-Finger (HandLandmarker) + Head/Face (FaceLandmarker)
+      // Touch swipe / D-pad / keyboard always remain active as instant override!
       // =========================================================================
       const face = {
-        enabled: false,
+        enabled: true,
+        // Face Landmarker
         loading: false,
         ready: false,
         failed: false,
         landmarker: null,
+        faceDelegate: 'GPU',
+        faceErrCount: 0,
+        // Hand Landmarker (Index Finger Tip = landmark 8)
+        handLoading: false,
+        handReady: false,
+        handFailed: false,
+        handLandmarker: null,
+        handDelegate: 'GPU',
+        handErrCount: 0,
+        handLostMs: 0,
+        fingerScreenX: -1,
+        fingerScreenY: -1,
+        anchorScreenX: -1,
+        anchorScreenY: -1,
+        baseFX: 0.5,
+        baseFY: 0.5,
+        calibSumFX: 0,
+        calibSumFY: 0,
+        // Shared calibration & smoothing
         detected: false,
         needsCalibrate: true,
         calibCount: 0,
@@ -1159,57 +1189,153 @@
         smoothPitch: 0,
         lastVideoTime: -1,
         lastDetectMs: 0,
+        lastTsMs: 0,
         intentDR: 0,
         intentDC: 0,
         calibrateFlash: 0
       };
 
-      async function initFaceLandmarker() {
-        if (face.ready || face.loading || face.failed) return;
-        face.loading = true;
-        faceRadar.classList.remove('hidden');
-        faceRadar.classList.add('searching');
-        radarDir.textContent = 'LOADING';
-        radarSub.textContent = 'Face AI...';
-
-        try {
-          const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
-          const filesetResolver = await vision.FilesetResolver.forVisionTasks(
+      let cachedVision = null;
+      let cachedFileset = null;
+      async function getVisionFileset() {
+        if (!cachedVision) {
+          cachedVision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
+        }
+        if (!cachedFileset) {
+          cachedFileset = await cachedVision.FilesetResolver.forVisionTasks(
             'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
           );
+        }
+        return { vision: cachedVision, fileset: cachedFileset };
+      }
+
+      async function initHandLandmarker(forceCpu) {
+        if (face.handLoading) return;
+        if (!forceCpu && (face.handReady || face.handFailed)) return;
+        if (forceCpu && face.handDelegate === 'CPU' && face.handReady) return;
+        face.handLoading = true;
+        face.handReady = false;
+        face.handErrCount = 0;
+        if (face.handLandmarker && typeof face.handLandmarker.close === 'function') {
+          try { face.handLandmarker.close(); } catch (e) {}
+          face.handLandmarker = null;
+        }
+        if (controlMode === 'finger') {
+          faceRadar.classList.remove('hidden');
+          faceRadar.classList.add('searching');
+          radarDir.textContent = 'LOADING';
+          radarSub.textContent = 'Finger AI...';
+        }
+
+        const delegates = forceCpu ? ['CPU'] : ['GPU', 'CPU'];
+        for (const del of delegates) {
           try {
-            face.landmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
+            const { vision, fileset } = await getVisionFileset();
+            face.handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+              baseOptions: {
+                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+                delegate: del
+              },
+              runningMode: 'VIDEO',
+              numHands: 1,
+              minHandDetectionConfidence: 0.32,
+              minHandPresenceConfidence: 0.32,
+              minTrackingConfidence: 0.32
+            });
+            face.handDelegate = del;
+            face.handReady = true;
+            face.handLoading = false;
+            face.handFailed = false;
+            if (controlMode === 'finger') {
+              calibrateFaceNow(false);
+              radarDir.textContent = 'FINGER';
+              radarSub.textContent = 'انگشت اشاره بالا';
+              if (!forceCpu) showToast('ردیاب انگشت اشاره آماده شد ☝️');
+            }
+            return;
+          } catch (err) {}
+        }
+        face.handLoading = false;
+        face.handFailed = true;
+        if (controlMode === 'finger') {
+          faceRadar.classList.add('hidden');
+          showToast('ردیاب انگشت بارگذاری نشد؛ با سوایپ لمسی بازی کنید');
+        }
+      }
+
+      async function initFaceLandmarker(forceCpu) {
+        if (face.loading) return;
+        if (!forceCpu && (face.ready || face.failed)) return;
+        if (forceCpu && face.faceDelegate === 'CPU' && face.ready) return;
+        face.loading = true;
+        face.ready = false;
+        face.faceErrCount = 0;
+        if (face.landmarker && typeof face.landmarker.close === 'function') {
+          try { face.landmarker.close(); } catch (e) {}
+          face.landmarker = null;
+        }
+        if (controlMode === 'face') {
+          faceRadar.classList.remove('hidden');
+          faceRadar.classList.add('searching');
+          radarDir.textContent = 'LOADING';
+          radarSub.textContent = 'Face AI...';
+        }
+
+        const delegates = forceCpu ? ['CPU'] : ['GPU', 'CPU'];
+        for (const del of delegates) {
+          try {
+            const { vision, fileset } = await getVisionFileset();
+            face.landmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
               baseOptions: {
                 modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-                delegate: 'GPU'
+                delegate: del
               },
               runningMode: 'VIDEO',
               numFaces: 1,
-              minFaceDetectionConfidence: 0.45,
-              minFacePresenceConfidence: 0.45,
-              minTrackingConfidence: 0.45
+              minFaceDetectionConfidence: 0.35,
+              minFacePresenceConfidence: 0.35,
+              minTrackingConfidence: 0.35
             });
-          } catch (gpuErr) {
-            face.landmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
-              baseOptions: {
-                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-                delegate: 'CPU'
-              },
-              runningMode: 'VIDEO',
-              numFaces: 1
-            });
-          }
-          face.ready = true;
-          face.loading = false;
-          calibrateFaceNow(false);
-          radarDir.textContent = 'READY';
-          radarSub.textContent = 'Tap to center';
-          showToast('ردیاب ۴ جهته صورت آماده شد 🎯');
-        } catch (err) {
-          face.loading = false;
-          face.failed = true;
+            face.faceDelegate = del;
+            face.ready = true;
+            face.loading = false;
+            face.failed = false;
+            if (controlMode === 'face') {
+              calibrateFaceNow(false);
+              radarDir.textContent = 'READY';
+              radarSub.textContent = 'Tap to center';
+              if (!forceCpu) showToast('ردیاب ۴ جهته صورت آماده شد 🎯');
+            }
+            return;
+          } catch (err) {}
+        }
+        face.loading = false;
+        face.failed = true;
+        if (controlMode === 'face') {
           faceRadar.classList.add('hidden');
-          showToast('با Swipe روی صفحه یا کلیدها حرکت کنید');
+          showToast('ردیاب صورت بارگذاری نشد؛ با سوایپ لمسی بازی کنید');
+        }
+      }
+
+      function initActiveTracker() {
+        if (controlMode === 'finger') {
+          if (face.handReady) {
+            faceRadar.classList.remove('hidden', 'searching');
+            radarDir.textContent = 'FINGER';
+            radarSub.textContent = 'انگشت اشاره بالا';
+          } else {
+            initHandLandmarker();
+          }
+        } else if (controlMode === 'face') {
+          face.fingerScreenX = -1;
+          face.fingerScreenY = -1;
+          if (face.ready) {
+            faceRadar.classList.remove('hidden', 'searching');
+            radarDir.textContent = 'READY';
+            radarSub.textContent = 'Tap to center';
+          } else {
+            initFaceLandmarker();
+          }
         }
       }
 
@@ -1218,28 +1344,152 @@
         face.calibCount = 0;
         face.calibSumYaw = 0;
         face.calibSumPitch = 0;
+        face.calibSumFX = 0;
+        face.calibSumFY = 0;
         face.intentDR = 0;
         face.intentDC = 0;
         face.calibrateFlash = 1.0;
         if (withFeedback) {
           sfx.calibrate();
-          showToast('مرکز صورت تنظیم شد 🎯');
+          showToast(controlMode === 'finger' ? 'مرکز انگشت تنظیم شد ☝️' : 'مرکز صورت تنظیم شد 🎯');
         }
       }
 
       function processFaceTracking(nowMs) {
-        if (!face.enabled || !cameraActive || !face.ready || !face.landmarker) return;
-        if (video.readyState < 2 || video.videoWidth === 0) return;
-        if (nowMs - face.lastDetectMs < 42) return;
+        if (controlMode === 'swipe' || !cameraActive) return;
+        if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return;
+        if (nowMs - face.lastDetectMs < 45) return;
         if (video.currentTime === face.lastVideoTime) return;
 
         face.lastDetectMs = nowMs;
         face.lastVideoTime = video.currentTime;
+        const tsMs = Math.max(face.lastTsMs + 1, Math.floor(nowMs));
+        face.lastTsMs = tsMs;
 
+        // MODE A: Touchless Air Index-Finger Joystick (Elastic Trailing Anchor)
+        if (controlMode === 'finger') {
+          if (!face.handReady || !face.handLandmarker) return;
+          let hRes = null;
+          try {
+            hRes = face.handLandmarker.detectForVideo(video, tsMs);
+            face.handErrCount = 0;
+          } catch (e) {
+            face.handErrCount += 1;
+            if (face.handErrCount >= 2 && face.handDelegate === 'GPU') {
+              initHandLandmarker(true);
+            }
+            return;
+          }
+
+          if (!hRes || !hRes.landmarks || hRes.landmarks.length === 0) {
+            face.detected = false;
+            face.fingerScreenX = -1;
+            face.fingerScreenY = -1;
+            face.anchorScreenX = -1;
+            face.anchorScreenY = -1;
+            face.intentDR = 0;
+            face.intentDC = 0;
+            if (face.handLostMs === 0) face.handLostMs = nowMs;
+            if (nowMs - face.handLostMs > 450) {
+              face.needsCalibrate = true;
+              face.calibCount = 0;
+              face.calibSumFX = 0;
+              face.calibSumFY = 0;
+            }
+            faceRadar.classList.remove('hidden');
+            faceRadar.classList.add('searching');
+            radarDir.textContent = 'NO HAND';
+            radarSub.textContent = 'انگشت جلو دوربین';
+            return;
+          }
+          face.handLostMs = 0;
+
+          const tip = hRes.landmarks[0][8]; // Index fingertip
+          const mx = facingMode === 'user' ? (1 - tip.x) : tip.x;
+          const my = tip.y;
+
+          // Map normalized tip/anchor using exact active cameraFit projection
+          const vw = video.videoWidth || 480;
+          const vh = video.videoHeight || 640;
+          const scale = cameraFit === 'contain' ? Math.min(W / vw, H / vh) : Math.max(W / vw, H / vh);
+          const dw = vw * scale, dh = vh * scale;
+          const dxOff = (W - dw) * 0.5, dyOff = (H - dh) * 0.5;
+          face.fingerScreenX = dxOff + mx * dw;
+          face.fingerScreenY = dyOff + my * dh;
+
+          if (face.needsCalibrate) {
+            face.calibSumFX += mx;
+            face.calibSumFY += my;
+            face.calibCount += 1;
+            face.baseFX = face.calibSumFX / face.calibCount;
+            face.baseFY = face.calibSumFY / face.calibCount;
+            face.anchorScreenX = dxOff + face.baseFX * dw;
+            face.anchorScreenY = dyOff + face.baseFY * dh;
+            face.smoothYaw = 0;
+            face.smoothPitch = 0;
+            if (face.calibCount >= 2) face.needsCalibrate = false;
+            face.detected = true;
+            faceRadar.classList.remove('hidden', 'searching');
+            radarDir.textContent = 'LOCKED';
+            radarSub.textContent = 'انگشت رو تکون بده';
+            return;
+          }
+
+          const fTh = 0.044;
+          let fdx = mx - face.baseFX;
+          let fdy = my - face.baseFY;
+          const fDist = Math.hypot(fdx, fdy);
+          const maxAnchorR = fTh * 2.15;
+          if (fDist > maxAnchorR) {
+            const pull = (fDist - maxAnchorR) / fDist;
+            face.baseFX += fdx * pull;
+            face.baseFY += fdy * pull;
+            fdx = mx - face.baseFX;
+            fdy = my - face.baseFY;
+          }
+          face.anchorScreenX = dxOff + face.baseFX * dw;
+          face.anchorScreenY = dyOff + face.baseFY * dh;
+
+          face.smoothYaw += (fdx - face.smoothYaw) * 0.72;
+          face.smoothPitch += (fdy - face.smoothPitch) * 0.72;
+          face.detected = true;
+          faceRadar.classList.remove('hidden', 'searching');
+          radarDot.style.left = (50 + Math.max(-1, Math.min(1, face.smoothYaw / (fTh * 1.5))) * 36) + '%';
+          radarDot.style.top = (50 + Math.max(-1, Math.min(1, face.smoothPitch / (fTh * 1.5))) * 36) + '%';
+
+          let dr = 0, dc = 0, dirName = 'CENTER';
+          if (Math.abs(face.smoothYaw) >= fTh || Math.abs(face.smoothPitch) >= fTh) {
+            if (Math.abs(face.smoothYaw) > Math.abs(face.smoothPitch) * 1.12) {
+              dc = face.smoothYaw > 0 ? 1 : -1;
+              dirName = dc > 0 ? '▶ RIGHT' : '◀ LEFT';
+            } else {
+              dr = face.smoothPitch > 0 ? 1 : -1;
+              dirName = dr > 0 ? '▼ DOWN' : '▲ UP';
+            }
+          }
+
+          face.intentDR = dr;
+          face.intentDC = dc;
+          radarDir.textContent = dirName;
+          radarSub.textContent = dirName === 'CENTER' ? '☝️ آماده' : '☝️ Finger';
+
+          if (dr !== 0 || dc !== 0) {
+            queueDirection(dr, dc, true);
+          }
+          return;
+        }
+
+        // MODE B: Roll-Invariant 4-Way Head/Face Steering
+        if (!face.ready || !face.landmarker) return;
         let res = null;
         try {
-          res = face.landmarker.detectForVideo(video, nowMs);
+          res = face.landmarker.detectForVideo(video, tsMs);
+          face.faceErrCount = 0;
         } catch (e) {
+          face.faceErrCount += 1;
+          if (face.faceErrCount >= 2 && face.faceDelegate === 'GPU') {
+            initFaceLandmarker(true);
+          }
           return;
         }
 
@@ -1293,7 +1543,7 @@
         face.detected = true;
         faceRadar.classList.remove('hidden', 'searching');
 
-        const yawTh = 0.075, downTh = 0.04, upTh = 0.025;
+        const yawTh = 0.070, downTh = 0.038, upTh = 0.024;
         const normX = Math.max(-1, Math.min(1, face.smoothYaw / (yawTh * 1.45)));
         const normY = Math.max(-1, Math.min(1, face.smoothPitch / (face.smoothPitch < 0 ? upTh * 1.45 : downTh * 1.45)));
         radarDot.style.left = (50 + normX * 36) + '%';
@@ -2465,6 +2715,25 @@
         ctx.lineWidth = 2;
         ctx.strokeRect(-fHalf + 1, -fHalf + 1, fullS - 2, fullS - 2);
 
+        // Direction indicator chevron when steering with index finger or head
+        if (face.enabled && cameraActive && face.detected && (face.intentDR !== 0 || face.intentDC !== 0)) {
+          ctx.save();
+          const off = fHalf + 9;
+          ctx.translate(face.intentDC * off, face.intentDR * off);
+          ctx.rotate(Math.atan2(face.intentDR, face.intentDC));
+          ctx.fillStyle = '#fde047';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(7, 0);
+          ctx.lineTo(-4, -5.5);
+          ctx.lineTo(-4, 5.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
         ctx.restore();
       }
 
@@ -2759,6 +3028,36 @@
           ctx.fillRect(sp.x, sp.y, pt.size, pt.size);
         }
 
+        // 11. Live Mid-Air Index-Finger Joystick Visual (Anchor Ring + Tether + Tip)
+        if (controlMode === 'finger' && cameraActive && face.detected && face.fingerScreenX >= 0) {
+          ctx.save();
+          if (face.anchorScreenX >= 0) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.arc(face.anchorScreenX, face.anchorScreenY, 20, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(face.anchorScreenX, face.anchorScreenY);
+            ctx.lineTo(face.fingerScreenX, face.fingerScreenY);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(face.fingerScreenX, face.fingerScreenY, 13 + Math.sin(t * 10) * 2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.arc(face.fingerScreenX, face.fingerScreenY, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
         ctx.restore();
       }
 
@@ -2828,12 +3127,23 @@
       // UI CONTROLS & MODE SELECTORS
       // =========================================================================
       function syncControlModeUI() {
-        face.enabled = (controlMode === 'face');
+        face.enabled = (controlMode !== 'swipe');
         btnFaceToggle.classList.toggle('active', face.enabled);
-        lblFace.textContent = face.enabled ? 'صورت روشن' : 'لمسی';
-        verticalHint.textContent = face.enabled ? 'Head / Swipe' : 'Swipe to move';
-        if (!face.enabled) faceRadar.classList.add('hidden');
-        else if (cameraActive) initFaceLandmarker();
+        lblFace.textContent = controlMode === 'finger' ? 'انگشت ☝️' : (controlMode === 'face' ? 'صورت 🎯' : 'لمسی 👆');
+        verticalHint.textContent = controlMode === 'finger'
+          ? 'Finger / Swipe'
+          : (controlMode === 'face' ? 'Head / Swipe' : 'Swipe to move');
+        btnStartCam.textContent = controlMode === 'finger'
+          ? '☝️ شروع با دوربین + انگشت اشاره'
+          : (controlMode === 'face' ? '🤳 شروع با دوربین + حرکت صورت' : '📷 شروع با دوربین سلفی زنده');
+        if (!face.enabled) {
+          faceRadar.classList.add('hidden');
+          face.fingerScreenX = -1;
+          face.fingerScreenY = -1;
+        } else if (cameraActive) {
+          calibrateFaceNow(false);
+          initActiveTracker();
+        }
         updateBgLabel();
       }
 
@@ -2937,12 +3247,15 @@
       });
 
       btnFaceToggle.addEventListener('click', () => {
-        controlMode = face.enabled ? 'swipe' : 'face';
+        controlMode = controlMode === 'finger' ? 'face' : (controlMode === 'face' ? 'swipe' : 'finger');
         document.querySelectorAll('#controlGroup .opt-btn').forEach(b => {
           b.classList.toggle('selected', b.dataset.ctrl === controlMode);
         });
         syncControlModeUI();
-        showToast(face.enabled ? 'کنترل صورت روشن شد 🎯' : 'حالت سوایپ لمسی فعال شد 👆');
+        const msg = controlMode === 'finger'
+          ? 'کنترل با انگشت اشاره در هوا فعال شد ☝️'
+          : (controlMode === 'face' ? 'کنترل با حرکت صورت فعال شد 🎯' : 'حالت سوایپ لمسی فعال شد 👆');
+        showToast(msg);
       });
 
       btnExtras.addEventListener('click', () => {
