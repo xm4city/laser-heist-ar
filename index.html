@@ -652,7 +652,7 @@
             <line x1="8" y1="11" x2="14" y2="11"></line>
           </svg>
         </button>
-        <span id="lblZoom" class="side-label">دوربین نزدیک</span>
+        <span id="lblZoom" class="side-label">نمای متعادل</span>
 
         <button id="btnFlip" class="side-btn" title="تغییر دوربین سلفی/عقب" aria-label="سلفی یا عقب">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -708,6 +708,16 @@
             </svg>
           </button>
           <span id="lblCamera" class="side-label">دوربین</span>
+
+          <button id="btnCameraFit" class="side-btn active" title="کادر باز دوربین (بدون زوم) / تمام‌صفحه" aria-label="کادر دوربین">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 3h6v6"></path>
+              <path d="M9 21H3v-6"></path>
+              <path d="M21 3l-7 7"></path>
+              <path d="M3 21l7-7"></path>
+            </svg>
+          </button>
+          <span id="lblCameraFit" class="side-label">کادر باز</span>
 
           <button id="btnGreen" class="side-btn" title="پرده سبز برای CapCut" aria-label="پرده سبز">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -832,6 +842,7 @@
       const bgModeLabel = document.getElementById('bgModeLabel');
       const verticalHint = document.getElementById('verticalHint');
       const lblCamera = document.getElementById('lblCamera');
+      const lblCameraFit = document.getElementById('lblCameraFit');
       const lblGreen = document.getElementById('lblGreen');
       const lblFace = document.getElementById('lblFace');
       const lblZoom = document.getElementById('lblZoom');
@@ -864,6 +875,7 @@
       const btnExitClean = document.getElementById('btnExitClean');
       const btnZoom = document.getElementById('btnZoom');
       const btnCamera = document.getElementById('btnCamera');
+      const btnCameraFit = document.getElementById('btnCameraFit');
       const btnFlip = document.getElementById('btnFlip');
       const btnFaceToggle = document.getElementById('btnFaceToggle');
       const btnCalibrate = document.getElementById('btnCalibrate');
@@ -896,7 +908,7 @@
       // VIEWPORT, TILE-WORLD & DYNAMIC CAMERA FOLLOW
       // =========================================================================
       let W = 390, H = 693, dpr = 1;
-      let zoomMode = 'close'; // 'close' (reference video ~5.6 tiles wide) | 'medium' (~7.5 tiles wide)
+      let zoomMode = 'medium'; // 'wide' (~9.2 tiles) | 'medium' (~7.4 tiles) | 'close' (~5.65 tiles)
       let tileSize = 68;
       let worldWallCanvas = null;
       let wallCacheDirty = true;
@@ -915,8 +927,8 @@
       };
 
       function computeTileSize() {
-        const visibleTilesAcross = zoomMode === 'close' ? 5.65 : 7.4;
-        tileSize = Math.max(40, Math.round(W / visibleTilesAcross));
+        const visibleTilesAcross = zoomMode === 'wide' ? 9.2 : (zoomMode === 'close' ? 5.65 : 7.4);
+        tileSize = Math.max(30, Math.round(W / visibleTilesAcross));
       }
 
       function updateLayout() {
@@ -993,6 +1005,7 @@
           [440, 587, 784, 1174].forEach((f, i) => setTimeout(() => playTone(f, 'sine', 0.11, 0.14), i * 42));
         },
         calibrate: () => playTone(560, 'sine', 0.1, 0.1, 860),
+        spawn: () => playTone(150, 'sawtooth', 0.24, 0.15, 360),
         win: () => {
           [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.16, 0.15), i * 72));
         },
@@ -1019,6 +1032,7 @@
       let styleMode = 'pure';    // 'pure' (like reference video) | 'arcade' (coins + turbo)
       let speedPreset = 'normal';
       let facingMode = 'user';
+      let cameraFit = 'contain'; // 'contain' (full unzoomed FOV for Reels) | 'cover' (full-bleed crop)
       let mediaStream = null;
       let cameraBusy = false;
       let startBusy = false;
@@ -1047,8 +1061,10 @@
             mediaStream = null;
           }
           let stream = null;
+          // Prefer native 3:4 full-sensor resolution with resizeMode 'none' to avoid 9:16 crop-zoom
           const attempts = [
-            { facingMode: { ideal: facingMode }, width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } },
+            { facingMode: { ideal: facingMode }, width: { ideal: 960 }, height: { ideal: 1280 }, resizeMode: { ideal: 'none' }, frameRate: { ideal: 30 } },
+            { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 }, resizeMode: { ideal: 'none' }, frameRate: { ideal: 30 } },
             { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
             { facingMode: { ideal: facingMode } }
           ];
@@ -1060,10 +1076,30 @@
           }
           if (!stream) throw new Error('No camera');
 
+          const vTrack = stream.getVideoTracks()[0];
+          if (vTrack && typeof vTrack.getCapabilities === 'function') {
+            try {
+              const caps = vTrack.getCapabilities();
+              const adv = {};
+              if (caps && caps.zoom && typeof caps.zoom.min === 'number') {
+                adv.zoom = (facingMode === 'user' || caps.zoom.max < 1)
+                  ? caps.zoom.min
+                  : Math.max(1, caps.zoom.min);
+              }
+              if (caps && Array.isArray(caps.resizeMode) && caps.resizeMode.includes('none')) {
+                adv.resizeMode = 'none';
+              }
+              if (Object.keys(adv).length > 0) {
+                await vTrack.applyConstraints({ advanced: [adv] });
+              }
+            } catch (e) {}
+          }
+
           mediaStream = stream;
           video.srcObject = mediaStream;
           video.classList.add('active');
           video.classList.toggle('mirrored', facingMode === 'user');
+          video.classList.toggle('fit-contain', cameraFit === 'contain');
           await video.play();
           cameraActive = true;
           greenScreen = false;
@@ -1526,6 +1562,7 @@
         goblin: {
           active: false,
           spawnFlash: 0,
+          spawnGrace: 0,
           wx: 1.5, wy: 1.5,
           r: 1, c: 1,
           targetR: 1, targetC: 1,
@@ -1546,8 +1583,11 @@
         if (fromFace && now - lastManualTime < 550) return;
         if (!fromFace) lastManualTime = now;
 
-        // First move starts the run & begins the 3-second head-start timer before chaser enters!
+        // First valid move starts the run & locks the exact spot where the monster will pop out
         if (state.status === 'ready') {
+          if (!isWalkable(state.player.r + dr, state.player.c + dc)) return;
+          state.startR = state.player.r;
+          state.startC = state.player.c;
           state.status = 'playing';
           state.hasMoved = true;
           verticalHint.classList.add('faded');
@@ -1625,6 +1665,7 @@
         const g = state.goblin;
         g.active = false;
         g.spawnFlash = 0;
+        g.spawnGrace = 0;
         g.r = startR;
         g.c = startC;
         g.wx = startC + 0.5;
@@ -1901,46 +1942,36 @@
         updatePlayer(dt);
         if (state.status !== 'playing') return;
 
-        // Delayed Chaser Spawn: enters ONLY after player has been running for chaserDelay seconds!
+        // Delayed Chaser Spawn: pops out suddenly from the exact spot the player moved from
         const g = state.goblin;
         if (!g.active) {
           state.chaserDelay -= dt;
           state.dangerLevel = 0;
           if (state.chaserDelay <= 0) {
-            // Spawn at original start tile if player is >= 4 tiles away; otherwise pick a safe tile 5-7 steps away
-            let spawnR = state.startR;
-            let spawnC = state.startC;
-            if (Math.hypot(p.wx - (spawnC + 0.5), p.wy - (spawnR + 0.5)) < 4.0) {
-              const distsFromP = bfsDistances(p.r, p.c);
-              let best = null;
-              for (let r = 1; r < GRID_ROWS - 1; r++) {
-                for (let c = 1; c < GRID_COLS - 1; c++) {
-                  const d = distsFromP[r][c];
-                  if (d >= 5 && d <= 8 && !(r === state.exitR && c === state.exitC)) {
-                    best = [r, c];
-                    break;
-                  }
-                }
-                if (best) break;
-              }
-              if (best) { spawnR = best[0]; spawnC = best[1]; }
+            const distFromStart = Math.hypot(p.wx - (state.startC + 0.5), p.wy - (state.startR + 0.5));
+            if (distFromStart >= 0.9 || state.chaserDelay <= -1.2) {
+              g.r = state.startR;
+              g.c = state.startC;
+              g.wx = state.startC + 0.5;
+              g.wy = state.startR + 0.5;
+              g.targetR = g.r;
+              g.targetC = g.c;
+              g.active = true;
+              g.spawnFlash = 1.0;
+              g.spawnGrace = 0.65;
+              state.shake = 10;
+              spawnBurst(g.wx, g.wy, ['#22c55e', '#ef4444', '#fde047', '#a855f7'], 20);
+              addPopup(g.wx, g.wy - 0.55, '😈!', '#ef4444');
+              const next = getNextChaseStep(g.r, g.c, p.r, p.c);
+              if (next) { g.targetR = next[0]; g.targetC = next[1]; }
+              sfx.spawn();
             }
-            g.r = spawnR;
-            g.c = spawnC;
-            g.wx = spawnC + 0.5;
-            g.wy = spawnR + 0.5;
-            g.targetR = spawnR;
-            g.targetC = spawnC;
-            g.active = true;
-            g.spawnFlash = 1.0;
-            const next = getNextChaseStep(g.r, g.c, p.r, p.c);
-            if (next) { g.targetR = next[0]; g.targetC = next[1]; }
-            sfx.tick(false);
           }
           return;
         }
 
         if (g.spawnFlash > 0) g.spawnFlash = Math.max(0, g.spawnFlash - dt * 2.5);
+        if (g.spawnGrace > 0) g.spawnGrace = Math.max(0, g.spawnGrace - dt);
 
         // Green Pepe Chaser (shortest path BFS along corridors)
         const gSpd = p.turbo > 0 ? g.speedTiles * 0.38 : g.speedTiles;
@@ -1969,7 +2000,7 @@
         const pDist = Math.hypot(p.wx - g.wx, p.wy - g.wy);
         state.dangerLevel = p.turbo > 0 ? 0 : Math.max(0, 1 - pDist / 3.4);
 
-        if (p.turbo <= 0 && pDist < 0.56) {
+        if (g.spawnGrace <= 0 && p.turbo <= 0 && pDist < 0.56) {
           state.status = 'fail';
           state.shake = 18;
           state.failBannerScale = 0.2;
@@ -2082,11 +2113,17 @@
           if (isRecording && video.readyState >= 2) {
             const vw = video.videoWidth || 480;
             const vh = video.videoHeight || 640;
-            const scale = Math.max(W / vw, H / vh);
+            const scale = cameraFit === 'contain'
+              ? Math.min(W / vw, H / vh)
+              : Math.max(W / vw, H / vh);
             const dw = vw * scale;
             const dh = vh * scale;
             const dx = (W - dw) * 0.5;
             const dy = (H - dh) * 0.5;
+            if (cameraFit === 'contain') {
+              ctx.fillStyle = '#12100e';
+              ctx.fillRect(0, 0, W, H);
+            }
             ctx.save();
             if (facingMode === 'user') {
               ctx.translate(W, 0);
@@ -2808,9 +2845,15 @@
         });
       }
 
+      function syncCameraFitUI() {
+        video.classList.toggle('fit-contain', cameraFit === 'contain');
+        btnCameraFit.classList.toggle('active', cameraFit === 'contain');
+        lblCameraFit.textContent = cameraFit === 'contain' ? 'کادر باز' : 'تمام‌صفحه';
+      }
+
       function syncZoomUI() {
-        lblZoom.textContent = zoomMode === 'close' ? 'دوربین نزدیک' : 'دوربین متوسط';
-        btnZoom.classList.toggle('active', zoomMode === 'close');
+        lblZoom.textContent = zoomMode === 'wide' ? 'نمای باز' : (zoomMode === 'close' ? 'دوربین نزدیک' : 'نمای متعادل');
+        btnZoom.classList.toggle('active', zoomMode !== 'close');
         updateLayout();
       }
 
@@ -2874,9 +2917,18 @@
       });
 
       btnZoom.addEventListener('click', () => {
-        zoomMode = zoomMode === 'close' ? 'medium' : 'close';
+        zoomMode = zoomMode === 'medium' ? 'wide' : (zoomMode === 'wide' ? 'close' : 'medium');
         syncZoomUI();
-        showToast(zoomMode === 'close' ? 'نمای نزدیک (مثل ویدیو مرجع) 🎬' : 'نمای متوسط ماز 🔍');
+        const msg = zoomMode === 'wide'
+          ? 'نمای باز ماز (عالی برای ریلز) 🎬'
+          : (zoomMode === 'close' ? 'نمای نزدیک ماز 🔍' : 'نمای متعادل ماز');
+        showToast(msg);
+      });
+
+      btnCameraFit.addEventListener('click', () => {
+        cameraFit = cameraFit === 'contain' ? 'cover' : 'contain';
+        syncCameraFitUI();
+        showToast(cameraFit === 'contain' ? 'کادر باز دوربین (بدون زوم) 📷' : 'کادر تمام‌صفحه دوربین');
       });
 
       btnMore.addEventListener('click', () => {
@@ -2935,6 +2987,7 @@
       window.addEventListener('resize', updateLayout);
       window.addEventListener('load', () => {
         syncZoomUI();
+        syncCameraFitUI();
         syncStyleUI();
         syncControlModeUI();
         setupLevel(1);
