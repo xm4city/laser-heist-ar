@@ -1063,10 +1063,8 @@
             mediaStream = null;
           }
           let stream = null;
-          // Request native vertical portrait 9:16 stream so mobile selfie camera never renders sideways/horizontal
+          // Exact v2-v4 wide selfie framing: 640x480 avoids 9:16/16:9 crop zoom while keeping vertical full-screen cover
           const attempts = [
-            { facingMode: { ideal: facingMode }, width: { ideal: 720 }, height: { ideal: 1280 }, aspectRatio: { ideal: 9 / 16 }, frameRate: { ideal: 30 } },
-            { facingMode: { ideal: facingMode }, width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } },
             { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
             { facingMode: { ideal: facingMode } }
           ];
@@ -1083,10 +1081,7 @@
             try {
               const caps = vTrack.getCapabilities();
               if (caps && caps.zoom && typeof caps.zoom.min === 'number') {
-                const targetZoom = (facingMode === 'user' || caps.zoom.max < 1)
-                  ? caps.zoom.min
-                  : Math.max(1, caps.zoom.min);
-                await vTrack.applyConstraints({ advanced: [{ zoom: targetZoom }] });
+                await vTrack.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
               }
             } catch (e) {}
           }
