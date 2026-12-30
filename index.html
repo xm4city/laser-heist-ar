@@ -674,7 +674,7 @@
         <span class="side-label">بیشتر</span>
 
         <div id="moreDrawer" class="more-drawer hidden">
-          <button id="btnFaceToggle" class="side-btn active" title="تغییر کنترل (انگشت / صورت / لمسی)" aria-label="روش کنترل">
+          <button id="btnFaceToggle" class="side-btn" title="تغییر کنترل (لمسی / انگشت / صورت)" aria-label="روش کنترل">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9"></circle>
               <path d="M9 10h.01"></path>
@@ -682,7 +682,7 @@
               <path d="M9 15c1.5 1.2 4.5 1.2 6 0"></path>
             </svg>
           </button>
-          <span id="lblFace" class="side-label">انگشت ☝️</span>
+          <span id="lblFace" class="side-label">لمسی 👆</span>
 
           <button id="btnCalibrate" class="side-btn" title="تنظیم مرکز انگشت / صورت" aria-label="مرکز کنترل">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -709,7 +709,7 @@
           </button>
           <span id="lblCamera" class="side-label">دوربین</span>
 
-          <button id="btnCameraFit" class="side-btn active" title="کادر باز دوربین (بدون زوم) / تمام‌صفحه" aria-label="کادر دوربین">
+          <button id="btnCameraFit" class="side-btn" title="تمام‌صفحه عمودی / کادر باز" aria-label="کادر دوربین">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M15 3h6v6"></path>
               <path d="M9 21H3v-6"></path>
@@ -717,7 +717,7 @@
               <path d="M3 21l7-7"></path>
             </svg>
           </button>
-          <span id="lblCameraFit" class="side-label">کادر باز</span>
+          <span id="lblCameraFit" class="side-label">تمام‌صفحه</span>
 
           <button id="btnGreen" class="side-btn" title="پرده سبز برای CapCut" aria-label="پرده سبز">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -755,11 +755,11 @@
             با هر حرکتت، ماز آجری بزرگ روی دوربین سلفی همراه باب‌اسفنجی حرکت می‌کنه تا فقط مسیر جلوت رو ببینی! از گابلین سبز فرار کن و خودت رو به <strong>در قرمز EXIT</strong> برسون.
           </p>
 
-          <div class="opt-label">روش کنترل (سوایپ لمسی همیشه فعاله):</div>
+          <div class="opt-label">روش کنترل:</div>
           <div class="opt-group" id="controlGroup">
-            <button class="opt-btn selected" data-ctrl="finger">انگشت در هوا ☝️</button>
+            <button class="opt-btn selected" data-ctrl="swipe">لمسی 👆</button>
+            <button class="opt-btn" data-ctrl="finger">انگشت در هوا ☝️</button>
             <button class="opt-btn" data-ctrl="face">حرکت سر 🎯</button>
-            <button class="opt-btn" data-ctrl="swipe">لمسی 👆</button>
           </div>
 
           <div class="opt-label">سبک بازی و آیتم‌ها:</div>
@@ -774,7 +774,7 @@
             <button class="opt-btn" data-speed="fast">سریع و هیجانی 🔥</button>
           </div>
 
-          <button id="btnStartCam" class="btn-primary">🤳 شروع با دوربین سلفی زنده</button>
+          <button id="btnStartCam" class="btn-primary">📷 شروع با دوربین سلفی زنده</button>
           <button id="btnStartPlain" class="btn-secondary">شروع بدون دوربین (تست سریع)</button>
         </div>
       </div>
@@ -1029,11 +1029,11 @@
       // =========================================================================
       let cameraActive = false;
       let greenScreen = false;
-      let controlMode = 'finger'; // 'finger' | 'face' | 'swipe'
+      let controlMode = 'swipe'; // 'swipe' | 'finger' | 'face'
       let styleMode = 'pure';    // 'pure' (like reference video) | 'arcade' (coins + turbo)
       let speedPreset = 'normal';
       let facingMode = 'user';
-      let cameraFit = 'contain'; // 'contain' (full unzoomed FOV for Reels) | 'cover' (full-bleed crop)
+      let cameraFit = 'cover'; // 'cover' (vertical full-screen Reels style) | 'contain' (uncropped)
       let mediaStream = null;
       let cameraBusy = false;
       let startBusy = false;
@@ -1063,10 +1063,10 @@
             mediaStream = null;
           }
           let stream = null;
-          // Prefer native 3:4 full-sensor resolution with resizeMode 'none' to avoid 9:16 crop-zoom
+          // Request native vertical portrait 9:16 stream so mobile selfie camera never renders sideways/horizontal
           const attempts = [
-            { facingMode: { ideal: facingMode }, width: { ideal: 960 }, height: { ideal: 1280 }, resizeMode: { ideal: 'none' }, frameRate: { ideal: 30 } },
-            { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 }, resizeMode: { ideal: 'none' }, frameRate: { ideal: 30 } },
+            { facingMode: { ideal: facingMode }, width: { ideal: 720 }, height: { ideal: 1280 }, aspectRatio: { ideal: 9 / 16 }, frameRate: { ideal: 30 } },
+            { facingMode: { ideal: facingMode }, width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } },
             { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
             { facingMode: { ideal: facingMode } }
           ];
@@ -1082,17 +1082,11 @@
           if (vTrack && typeof vTrack.getCapabilities === 'function') {
             try {
               const caps = vTrack.getCapabilities();
-              const adv = {};
               if (caps && caps.zoom && typeof caps.zoom.min === 'number') {
-                adv.zoom = (facingMode === 'user' || caps.zoom.max < 1)
+                const targetZoom = (facingMode === 'user' || caps.zoom.max < 1)
                   ? caps.zoom.min
                   : Math.max(1, caps.zoom.min);
-              }
-              if (caps && Array.isArray(caps.resizeMode) && caps.resizeMode.includes('none')) {
-                adv.resizeMode = 'none';
-              }
-              if (Object.keys(adv).length > 0) {
-                await vTrack.applyConstraints({ advanced: [adv] });
+                await vTrack.applyConstraints({ advanced: [{ zoom: targetZoom }] });
               }
             } catch (e) {}
           }
@@ -1153,7 +1147,7 @@
       // Touch swipe / D-pad / keyboard always remain active as instant override!
       // =========================================================================
       const face = {
-        enabled: true,
+        enabled: false,
         // Face Landmarker
         loading: false,
         ready: false,
